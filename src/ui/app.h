@@ -19,6 +19,7 @@
 #include "hal/touch.h"
 #include "hal/sound.h"
 #include "hal/led.h"
+#include "hal/updater.h"
 #include "gen/fonts.h"
 
 // Boards with a touch panel build the touch UI (gestures, targets, the
@@ -158,6 +159,10 @@ public:
   // The status light, if the board has one (set before begin()).
   void setLed(hal::Led* led) { _led = led; }
   void setIdleHook(hal::IdleHook* h) { _idleHook = h; }
+  // Firmware updates over Wi-Fi, if the board can (set before begin()).
+  void setUpdater(hal::Updater* u) { _updater = u; }
+  hal::Updater* updater() const { return _updater; }
+  void keepAwake() { _lastInput = _now; }
 #if MC_TOUCH
   // The touch panel, if the board has one (set before begin()).
   void setTouch(hal::Touch* t) { _touch = t; }
@@ -241,6 +246,7 @@ private:
   uint32_t _syncedAt = 0;
   hal::Led* _led = nullptr;
   hal::IdleHook* _idleHook = nullptr;
+  hal::Updater* _updater = nullptr;
   bool _idleTold = false;        // what the hook was last told (the screen asleep)
   bool _quietTold = false;       // and what the model was told
   bool _dimmed = false;          // the backlight is down before the screen goes off

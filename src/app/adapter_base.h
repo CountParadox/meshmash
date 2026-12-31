@@ -127,6 +127,7 @@ public:
 
   const model::Prefs& prefs() const override { return _prefs; }
   model::BackupStatus backupStatus() const override;
+  model::CardInfo cardInfo() override;
   void reboot() override { _plat.reboot(); }
 
   MessageStore& store() { return _msgs; }

@@ -29,6 +29,7 @@ public:
   bool wifiNet(int i, app::WifiNet& out) const override;
   void wifiJoin(const char* ssid, const char* password) override;
   void wifiForget() override;
+  void keep(bool on);   // on the network with no node, and back on it if it drops
   const char* wifiSsid() const override { return _ssid; }
   bool wifiUp() const override { return _up; }
   const char* wifiError() const override { return _err; }
@@ -54,7 +55,7 @@ private:
 
   volatile State _state = State::Idle;
   volatile bool _want = false, _joinWanted = false, _scanWanted = false, _changed = false, _netChanged = false,
-                _offPending = false, _up = false;
+                _offPending = false, _up = false, _keep = false;
   volatile int _nNets = 0;
   volatile int8_t _rssi = 0;
   volatile uint8_t _reason = 0;   // why Wi-Fi last dropped us
@@ -120,6 +121,7 @@ public:
   bool wifiNet(int i, app::WifiNet& out) const override { return _lan.wifiNet(i, out); }
   void wifiJoin(const char* s, const char* p) override { _lan.wifiJoin(s, p); }
   void wifiForget() override { _lan.wifiForget(); }
+  void wifiKeep(bool on) { _lan.keep(on); }
   const char* wifiSsid() const override { return _lan.wifiSsid(); }
   bool wifiUp() const override { return _lan.wifiUp(); }
   const char* wifiError() const override { return _lan.wifiError(); }

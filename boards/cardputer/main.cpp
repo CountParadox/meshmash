@@ -18,6 +18,7 @@
 #include "usb_out.h"
 #include "ws2812_led.h"
 #include "lan_link.h"
+#include "ota.h"
 #include "target.h"
 #include "diag.h"
 
@@ -27,6 +28,7 @@ static MatrixKeyboard keyboard;
 static Speaker speaker;
 static Ws2812Led led(display);
 static NodeLink nodeLink("Cardputer");   // Bluetooth or Wi-Fi
+static Ota ota(nodeLink);
 
 // The slower idle clock and key scan while the screen is off.
 class Idle : public CardputerIdle {
@@ -43,13 +45,17 @@ alignas(ui::App) static uint8_t ui_storage[sizeof(ui::App)];
 static ui::App* ui_app = nullptr;
 
 void setup() {
+#ifdef MC_TEST_CRASH   // to try what a broken update does: the build before it comes back
+  abort();
+#endif
   Serial.begin(115200);
+  ota.begin();
   board.begin();
   display.begin();
   bool fs_ok = SPIFFS.begin(true);
   nodeLink.begin();
   remote = new app::RemoteAdapter(nodeLink, platform);
-  remote->begin(SPIFFS);
+  remote->begin(SPIFFS, ota.looking());
   bool speakerOk = speaker.begin([] { return platform.sd(); });
   ui_app = new (ui_storage) ui::App(*remote, display, keyboard, &speaker);
   led.begin();
@@ -57,7 +63,8 @@ void setup() {
   idle.begin();
   ui_app->setIdleHook(&idle);
   platform.lowClockSecondsFn = [] { return idle.lowSeconds(); };
-  ui_app->begin(ui::screens::boot());   // also starts the keyboard
+  ui_app->setUpdater(&ota);
+  ui_app->begin(ota.looking() ? ui::screens::updateLook() : ui::screens::boot());   // also starts the keyboard
   if (!fs_ok) ui_app->toast("No storage partition: nothing is saved", ui::C_ERR);
   g_diagBeep = [] {
     static const hal::Tone t[] = {{1760, 70}, {0, 40}, {2349, 110}};
@@ -71,11 +78,13 @@ void setup() {
   usb.printf("reset reason %d\n", (int)esp_reset_reason());
   esp_task_wdt_init(30, true);   // long, for a card or flash that takes its time
   enableLoopWDT();
+  ota.started();
 }
 
 void loop() {
   remote->loop();
   uint32_t uiWait = ui_app->loop(millis());
+  ota.loop();
   platform.powerTick(ui_app->asleep(), 0, speaker.busy());
   static uint32_t restartAt = 0;
   if (nodeLink.restartWanted() && !restartAt) {

@@ -130,7 +130,7 @@ protected:
 private:
   static void join(App& a, const char* password) {
     a.m().wifiJoin(_chosen, password);
-    a.pop();   // back to Wi-Fi
+    a.pop();   // back to where it was opened
     a.toast("Joining...", C_ACCENT);
   }
   char _names[12][33];
@@ -288,6 +288,7 @@ RemoteScreen s_remote;
 
 }  // namespace
 
+void openWifiNetworks(App& a) { s_nets.resetNav(); a.push(&s_nets); }
 void openRemote(App& a) { s_remote.resetNav(); a.push(&s_remote); }
 
 }}  // namespace ui::screens

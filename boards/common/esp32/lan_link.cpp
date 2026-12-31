@@ -105,6 +105,11 @@ void LanLink::wifiForget() {
   _netChanged = true;
 }
 
+void LanLink::keep(bool on) {
+  _keep = on;
+  if (on) start();
+}
+
 void LanLink::wifiAddress(char* out, int n) const {
   if (!_up) { if (n) out[0] = 0; return; }
   IPAddress a = WiFi.localIP();
@@ -317,9 +322,11 @@ void LanLink::run() {
     } else if (_joinWanted) {   // a network chosen, no node yet
       _joinWanted = false;
       join();
+    } else if (_keep && WiFi.status() != WL_CONNECTED) {
+      if (!join()) vTaskDelay(pdMS_TO_TICKS(1500));
     }
     // Nothing chosen on the network: the radio does not stay on for it.
-    if (_want || _netChanged || _scanWanted || _joinWanted || !_radioOn) _usedAt = millis();
+    if (_want || _keep || _netChanged || _scanWanted || _joinWanted || !_radioOn) _usedAt = millis();
     else if (millis() - _usedAt > 180000) _offPending = true;
     if (_up && WiFi.status() != WL_CONNECTED) _up = false;
     else if (!_up && _radioOn && WiFi.status() == WL_CONNECTED) _up = true;

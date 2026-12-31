@@ -574,7 +574,7 @@ void App::handleKey(Key k, uint32_t now) {
     return;
   }
   if (soundKey(k)) return;
-  if ((k.mods & KM_CTRL) && !k.repeat && before != &s_confirm && before != &s_prompt && (k.code == 'r' || k.code == 'h')) {
+  if ((k.mods & KM_CTRL) && !k.repeat && before != &s_confirm && before != &s_prompt && !before->fullscreen() && (k.code == 'r' || k.code == 'h')) {
     if (k.code == 'r') ui::screens::askMarkAllRead(*this);
     else ui::screens::openShortcuts(*this);
     if (top() != before) _k.setTextMode(keyboardText());

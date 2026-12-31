@@ -2,6 +2,7 @@
 #pragma once
 #include <stdint.h>
 #include <stdio.h>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include "Stream.h"
@@ -15,7 +16,11 @@ struct FSInfo {
 class File : public Stream {
 public:
   File() {}
-  File(FILE* f, const std::string& name) : _f(f, [](FILE* p) { if (p) fclose(p); }), _name(name) {}
+  File(FILE* f, const std::string& name, const std::string& real = "")
+      : _f(f, [](FILE* p) { if (p) fclose(p); }), _name(name) {
+    std::error_code e;
+    if (f && std::filesystem::is_directory(real, e)) _dir = std::make_shared<std::filesystem::directory_iterator>(real, e);
+  }
   operator bool() const { return (bool)_f; }
   size_t write(uint8_t c) override { return _f && fputc(c, _f.get()) != EOF ? 1 : 0; }
   size_t write(const uint8_t* b, size_t n) override { return _f ? fwrite(b, 1, n, _f.get()) : 0; }
@@ -50,10 +55,16 @@ public:
   void flush() override { if (_f) fflush(_f.get()); }
   void close() { _f.reset(); }
   const char* name() const { return _name.c_str(); }
-  bool isDirectory() const { return false; }
-  File openNextFile() { return File(); }   // directory listing: unsupported on the host
+  bool isDirectory() const { return (bool)_dir; }
+  File openNextFile() {
+    if (!_dir || *_dir == std::filesystem::directory_iterator()) return File();
+    const std::filesystem::path p = (*_dir)->path();
+    ++*_dir;
+    return File(fopen(p.c_str(), "rb"), p.filename().string(), p.string());
+  }
 
 private:
+  std::shared_ptr<std::filesystem::directory_iterator> _dir;
   std::shared_ptr<FILE> _f;
   std::string _name;
 };

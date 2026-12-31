@@ -135,7 +135,7 @@ void RemoteAdapter::saveCache() {
 
 // ------------------------------------------------------------------ setup
 
-void RemoteAdapter::begin(fs::FS& fs) {
+void RemoteAdapter::begin(fs::FS& fs, bool prefsOnly) {
   resetRuntime();
   _client.reset();
   _wasReady = _synced = _haveSelf = false;
@@ -153,6 +153,11 @@ void RemoteAdapter::begin(fs::FS& fs) {
   _positionAt = 0;
   memset(_chanSends, 0, sizeof _chanSends);
   loadUiPrefs(fs);
+  if (prefsOnly) {   // no node, no history: the memory is for something else
+    uiToPrefs();
+    _rev++;
+    return;
+  }
   loadPasswords();
   loadPeer();
   openHistory();   // with no node saved yet, an empty placeholder

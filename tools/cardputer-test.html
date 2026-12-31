@@ -77,6 +77,11 @@ const TESTS = [
   {id:"notify", name:"Channel alerts", chan:true, ask:"Set Notify me on that channel first. All: both alert. Mentions: only the second. None: neither.",
    b:[["Ordinary message","chan {n}|Sam|Morning all"],["One that names you","chan {n}|Sam|@me are you there?"]]},
   {id:"read", name:"Mark all as read", hand:true, ask:"On the Cardputer, press Ctrl+R, or choose the first row of the menu. Does the unread count clear?", b:[]},
+  {id:"node", name:"Node Settings", hand:true, ask:"Open the menu, then Node Settings. Are the name, radio, telemetry and diagnostics there, and is the main menu short enough?", b:[]},
+  {id:"card", name:"SD card", ask:"Open Settings, then SD card. Do the free space and size look right for your card?",
+   b:[["Ask it here","sd"]]},
+  {id:"update", name:"Updates", ask:"Open Settings, then Update. Does it show the build you have?",
+   b:[["Which build","update"]]},
   {id:"keys", name:"Shortcuts page", hand:true, ask:"On the Cardputer, press Ctrl+H, or choose Shortcuts in the menu. Are the keys right?", b:[]},
 ];
 const marks = {}, log = [];
@@ -109,7 +114,7 @@ function onLine(line) {
 
 // What each command answers: one that comes late is logged, but not taken for
 // the next command's.
-const ANSWERS = {stat:"stat:", link:"link:", voice:"voice:", chans:"chans:", shot:"SHOT", saver:"ok: screensaver", light:"ok: light", vol:"ok: volume",
+const ANSWERS = {stat:"stat:", link:"link:", voice:"voice:", chans:"chans:", shot:"SHOT", saver:"ok: screensaver", light:"ok: light", update:"ok: ", sd:"sd:", vol:"ok: volume",
                  mute:"ok: sound", unmute:"ok: sound", speak:"ok", msg:"ok", chan:"ok", beep:"ok", say:"ok"};
 function answer(line) {
   if (!waiter) return;

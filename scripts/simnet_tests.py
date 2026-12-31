@@ -50,12 +50,12 @@ def main():
         os.makedirs(out, exist_ok=True)
         env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0")
         if CARDPUTER:
-            # Its menu has no GPS and Bluetooth rows, and node keys are backed up only when asked for.
+            # Its menu is shorter (GPS, Bluetooth and diagnostics aren't in it), and node keys are backed up only when asked for.
             with open(f) as fh:
                 text = fh.read()
             f = os.path.join(out, "script.sim")
             if name.startswith("13-"):
-                text = text.replace("key down 10\n", "key down 9\n").replace("\nkey menu", "\npref identity on\nkey menu", 1)
+                text = text.replace("key down 10\n", "key down 7\n").replace("\nkey menu", "\npref identity on\nkey menu", 1)
             if "screen off" in text and "saver" not in text:   # written for a screen that goes dark
                 text = text.replace("\nwait", "\npref saver off\nwait", 1)
             with open(f, "w") as fh:

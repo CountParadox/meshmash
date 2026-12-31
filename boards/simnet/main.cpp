@@ -44,6 +44,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include "app/update_info.h"
 #include "ui/app.h"
 #include "ui/screens/screens.h"
 #include "app/mesh_adapter.h"
@@ -109,9 +110,40 @@ private:
 };
 SimLed g_led;
 
+#ifdef MC_HAS_UPDATER
+// Plays both runs of an update without a restart: `expect update <state>` and
+// the scenario's `update` command say what is on offer.
+class SimUpdater : public hal::Updater {
+public:
+  Build running() const override { return {9, 1}; }
+  const char* place() const override { return where; }
+  bool setPlace(const char* t) override { return app::updateBase(t, where, sizeof where); }
+  void look(bool github) override { gh = github; looks++; }
+  bool previous(Build& b) const override { b = {8, 0}; return hasPrevious; }
+  bool goBack() override { backs++; return true; }
+  int outcome() override { int o = how; how = 0; return o; }
+  State state() const override { return st; }
+  bool fromGithub() const override { return gh; }
+  Build offered() const override { return offer; }
+  uint32_t size() const override { return 1980000; }
+  int percent() const override { return pct; }
+  const char* error() const override { return "The connection broke"; }
+  void install() override { st = State::Loading; }
+  void again() override { st = State::Checking; }
+  void leave() override { leaves++; }
+  State st = State::Off;
+  Build offer{10, 2};
+  bool gh = false, hasPrevious = true;
+  int looks = 0, backs = 0, leaves = 0, how = 0, pct = 0;
+  char where[96] = "";
+};
+SimUpdater g_updater;
+#endif
+
 class SimPlatform : public app::Platform {
 public:
   fs::FS* sd() override { return card ? &sdFs : nullptr; }
+  void sdSpace(uint32_t& usedKb, uint32_t& totalKb) override { usedKb = card ? 1331200 : 0; totalKb = card ? 31166976 : 0; }
   fs::FS sdFs;
   bool card = true;
   uint32_t heapFree() override { return 118 * 1024; }
@@ -260,6 +292,22 @@ public:
       return true;
     }
     if (!strcmp(cmd, "as")) return asNode(arg, err, n);
+#ifdef MC_HAS_UPDATER
+    // update screen: the looking run's screen. update <state> [percent], update how <-1|1> (as the next start finds it)
+    if (!strcmp(cmd, "update")) {
+      char what[16] = "";
+      int v = 0;
+      sscanf(arg, "%15s %d", what, &v);
+      static const char* const kSt[] = {"off", "joining", "checking", "found", "newest", "loading", "done", "failed"};
+      if (!strcmp(what, "screen")) { if (_app) _app->push(ui::screens::updateLook()); return true; }
+      if (!strcmp(what, "how")) { g_updater.how = v; return true; }
+      if (!strcmp(what, "voice")) { g_updater.offer = {10, (uint8_t)v}; return true; }
+      for (int i = 0; i < 8; i++)
+        if (!strcmp(what, kSt[i])) { g_updater.st = (hal::Updater::State)i; g_updater.pct = v; return true; }
+      snprintf(err, n, "update %s?", what);
+      return true;
+    }
+#endif
     if (!strcmp(cmd, "reboot")) { reboot(false); return true; }
     if (!strcmp(cmd, "wipe")) {
       memcpy(_keyBeforeWipe, _uiNode->mesh().self_id.pub_key, sizeof _keyBeforeWipe);
@@ -499,6 +547,12 @@ private:
     else if (!strcmp(what, "muted")) got = !_ui.prefs().sound;
     else if (!strcmp(what, "speeches")) got = g_sound.speeches;
     else if (!strcmp(what, "leds")) got = g_led.bursts;   // LED bursts since the start
+#ifdef MC_HAS_UPDATER
+    else if (!strcmp(what, "looks")) got = g_updater.looks;
+    else if (!strcmp(what, "backs")) got = g_updater.backs;
+    else if (!strcmp(what, "leaves")) got = g_updater.leaves;
+    else if (!strcmp(what, "updating")) got = (int)g_updater.st;   // 5 loading, 2 checking
+#endif
     else if (!strcmp(what, "breathing")) got = _app && _app->breathing();
     else if (!strcmp(what, "glow")) { got = g_led.peak; g_led.peak = 0; }   // the brightest blue since last asked
     else if (!strcmp(what, "backlight")) got = g_led.display && g_led.display->full;   // held at full for the light
@@ -627,6 +681,9 @@ int main(int argc, char** argv) {
   static ui::App ui(model, display, kb, &g_sound);
   g_led.display = &display;
   ui.setLed(&g_led);
+#ifdef MC_HAS_UPDATER
+  ui.setUpdater(&g_updater);
+#endif
   static NetWorld world(data, adapter, remote, pipe, ifaces, platform);
   return sim::runScript(in, out, ui, ui::screens::boot(), kb, display, g_now, world);
 }

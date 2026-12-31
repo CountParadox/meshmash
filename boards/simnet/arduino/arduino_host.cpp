@@ -55,7 +55,7 @@ File FS::open(const char* path, const char* mode, bool create) {
   if (write || create) mkdirs(f);
   const char* m = mode[0] == 'w' ? "w+b" : mode[0] == 'a' ? "a+b" : mode[1] == '+' ? "r+b" : "rb";
   FILE* fp = fopen(f.c_str(), m);
-  return fp ? File(fp, path) : File();
+  return fp ? File(fp, path, f) : File();
 }
 
 bool FS::exists(const char* path) {

@@ -1,0 +1,39 @@
+# Settings > SD card: how full it is, what is kept on it, and no card.
+# remote-only
+# voice
+node Bob 7.5
+as Bob advert
+wait 3000
+key menu
+key down 4
+key enter
+wait 2000
+hold esc 900
+as Bob dm Cardputer hello
+wait 3000
+# A backup first
+key menu
+key down 4
+key enter
+key down 3
+key enter
+wait 500
+hold esc 900
+key menu
+key up 20
+key down 7
+key enter
+key down 2
+shot card-row
+key enter
+wait 300
+shot card-full
+key down 9
+shot card-end
+sd off
+wait 6000
+shot card-none
+sd on
+wait 6000
+shot card-again
+key esc

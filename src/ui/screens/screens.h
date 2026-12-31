@@ -35,6 +35,8 @@ bool mainMenuOpen(App& a);
 // so the Menu button, or the menu key, comes back to the same screen.
 void menuLeaving(App& a);
 void openSettings(App& a);
+void openNodeSettings(App& a);   // MC_REMOTE_ONLY: the node's half of Settings
+void openCard(App& a);   // MC_REMOTE_ONLY
 void openRadio(App& a);
 void openDiag(App& a);
 void openPacketLog(App& a);
@@ -44,10 +46,13 @@ void openBackup(App& a);
 void openJoinChannel(App& a);
 #if MC_UI_REMOTE
 void openRemote(App& a);   // remote mode: the link to the node
+void openWifiNetworks(App& a);
 #endif
 // Scrollable text page (results, keys, help).
 void openText(App& a, const char* title, const char* body);
 void openShortcuts(App& a);             // every key that does something
 void askMarkAllRead(App& a);
+void openUpdate(App& a);   // only with a hal::Updater
+Screen* updateLook();      // the root screen of a run that fetches one
 
 }}  // namespace ui::screens

@@ -1037,6 +1037,53 @@ model::BackupStatus AdapterBase::backupStatus() const {
   return b;
 }
 
+// A folder of the card added up: the bytes and the number of files in it.
+static void addUp(fs::File& dir, uint64_t& bytes, uint16_t& files, int depth) {
+  for (fs::File f = dir.openNextFile(); f; f = dir.openNextFile()) {
+    if (f.isDirectory()) {
+      if (depth < 3) addUp(f, bytes, files, depth + 1);
+    } else {
+      bytes += f.size();
+      files++;
+    }
+  }
+}
+
+model::CardInfo AdapterBase::cardInfo() {
+  model::CardInfo c;
+  fs::FS* sd = _plat.sd();
+  if (!sd) return c;
+  _plat.sdSpace(c.usedKb, c.totalKb);
+  c.present = c.totalKb > 0;
+  c.historyHere = _msgs.stats().onCard;
+  fs::File dir = sd->open("/meshmash");
+  if (!dir || !dir.isDirectory()) return c;
+  uint64_t history = 0, backup = 0, text = 0, voice = 0;
+  uint16_t n = 0;
+  for (fs::File f = dir.openNextFile(); f; f = dir.openNextFile()) {
+    const char* name = strrchr(f.name(), '/');
+    name = name ? name + 1 : f.name();
+    const char* ext = strrchr(name, '.');
+    if (f.isDirectory()) {
+      if (!strcmp(name, "voice")) addUp(f, voice, c.voices, 0);
+      else addUp(f, history, n, 0);
+    } else if (ext && !strcmp(ext, ".txt")) {
+      text += f.size();
+      c.textFiles++;
+    } else if (!strncmp(name, "backup", 6) || (!strncmp(name, "remote", 6) && !strstr(name, "-msgs"))) {
+      backup += f.size();
+      c.backups++;
+    } else {
+      history += f.size();
+    }
+  }
+  c.historyKb = (uint32_t)((history + 1023) / 1024);
+  c.backupKb = (uint32_t)((backup + 1023) / 1024);
+  c.textKb = (uint32_t)((text + 1023) / 1024);
+  c.voiceKb = (uint32_t)((voice + 1023) / 1024);
+  return c;
+}
+
 void AdapterBase::configChanged() {
   _cfgChangedAt = millis() | 1;
   _rev++;

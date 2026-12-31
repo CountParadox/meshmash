@@ -1,5 +1,6 @@
 #include "diag.h"
 #include <Arduino.h>
+#include <esp_ota_ops.h>
 #include "ui/app.h"
 #include "st7789_display.h"
 #include "matrix_keyboard.h"
@@ -52,11 +53,13 @@ static void pretend(char* c, ui::App& app) {
 
 static void run(char* c, ui::App& app, St7789Display& d, MatrixKeyboard& k, Esp32Platform& p) {
   if (!strcmp(c, "stat")) {
-    usb.printf("stat: up %lu s, sd %s, heap %u (min %u, block %u), asleep %d locked %d, batt %u mV, keys %lu, contacts %d channels %d unread %u, light %s\n",
+    static const char* const kNew[] = {"led", "screen", "dark", "screen+led"};
+    usb.printf("stat: up %lu s, sd %s, heap %u (min %u, block %u), asleep %d locked %d, batt %u mV, keys %lu, contacts %d channels %d unread %u, light %s, new message %s, led %u%%, build %u%s\n",
                   (unsigned long)(millis() / 1000), p.sd() ? "yes" : "no", (unsigned)p.heapFree(), (unsigned)p.heapMin(),
                   (unsigned)p.heapMaxBlock(), app.asleep(), app.locked(), board.getBattMilliVolts(), (unsigned long)k.presses(),
                   app.m().contactCount(), app.m().channelCount(), app.m().unreadTotal(),
-                  app.breathing() ? "breathing" : "off");
+                  app.breathing() ? "breathing" : "off", kNew[(int)app.m().prefs().notify & 3], app.m().prefs().ledBrightness * 100 / 255,
+                  app.updater()->running().number, app.updater()->running().voice ? "" : " no voice");
   } else if (!strcmp(c, "link")) {
     static const char* const kS[] = {"idle", "scanning", "connecting", "pairing", "ready", "lost"};
     model::Link l = app.m().link();
@@ -83,6 +86,20 @@ static void run(char* c, ui::App& app, St7789Display& d, MatrixKeyboard& k, Esp3
   } else if (!strcmp(c, "saver") || !strcmp(c, "saver on") || !strcmp(c, "saver off")) {
     app.testSaver(strcmp(c, "saver off") != 0);
     usb.printf("ok: screensaver %s, %u unread\n", app.saverOn() ? "on" : "off", app.m().unreadTotal());
+  } else if (!strncmp(c, "update", 6)) {   // update | update github | update lan [address] | update ok | update stop | update back
+    hal::Updater& u = *app.updater();
+    const char* a = c[6] ? c + 7 : "";
+    hal::Updater::Build b{0, 0};
+    if (!strcmp(a, "github")) u.look(true);
+    else if (!strcmp(a, "lan") || (!strncmp(a, "lan ", 4) && u.setPlace(a + 4))) u.look(false);
+    else if (!strcmp(a, "ok")) { u.install(); u.again(); }
+    else if (!strcmp(a, "stop")) u.leave();
+    else if (!strcmp(a, "back")) { usb.println(u.goBack() ? "ok: restarting" : "? nothing to go back to"); return; }
+    else if (*a) { usb.println("? update | update github | update lan [address] | update ok | update stop | update back"); return; }
+    static const char* const kU[] = {"off", "joining", "checking", "found", "newest", "loading", "done", "failed"};
+    const bool prev = u.previous(b);
+    usb.printf("ok: update %s, build %u voice %d, offered %u voice %d size %lu, %d%%, error \"%s\", before %s %u, place %s, running from %s\n", kU[(int)u.state()], u.running().number,
+               u.running().voice, u.offered().number, u.offered().voice, (unsigned long)u.size(), u.percent(), u.error(), prev ? "build" : "none", b.number, u.place(), esp_ota_get_running_partition()->label);
   } else if (!strcmp(c, "light on") || !strcmp(c, "light off")) {
     app.testLight(!strcmp(c, "light on"));
     usb.printf("ok: light %s\n", !strcmp(c, "light on") ? "on for 30 s" : "off, unless messages wait");
@@ -141,12 +158,20 @@ static void run(char* c, ui::App& app, St7789Display& d, MatrixKeyboard& k, Esp3
     k.inject(r, col, true);
     k.inject(r, col, false);
     usb.println("ok");
+  } else if (!strcmp(c, "sd")) {
+    const uint32_t t = millis();
+    model::CardInfo i = app.m().cardInfo();
+    if (!i.present) { usb.println(p.sd() ? "sd: the card can't be read" : "sd: no card"); return; }
+    usb.printf("sd: %u MB, %u MB used; history %s %u KB, backups %u (%u KB), text log %u (%u KB), names %u (%u KB); read in %u ms\n",
+               (unsigned)(i.totalKb / 1024), (unsigned)(i.usedKb / 1024), i.historyHere ? "here" : "in the device",
+               (unsigned)i.historyKb, i.backups, (unsigned)i.backupKb, i.textFiles, (unsigned)i.textKb, i.voices,
+               (unsigned)i.voiceKb, (unsigned)(millis() - t));
   } else if (!strcmp(c, "reboot")) {
     usb.println("ok");
     delay(50);
     ESP.restart();
   } else if (c[0]) {
-    usb.println("? stat | link | voice | say <text> | beep | saver on|off | light on|off | msg <name>|<text> | chan <slot>|<name>|<text> | chans | vol <1-5> | mute | unmute | speak off|who|all | mictest | micplay | shot | key <row> <col> | bl <n>|gpio | fill <rrggbb> | init | reboot");
+    usb.println("? stat | link | voice | say <text> | beep | saver on|off | light on|off | update [...] | msg <name>|<text> | chan <slot>|<name>|<text> | chans | vol <1-5> | mute | unmute | speak off|who|all | mictest | micplay | sd | shot | key <row> <col> | bl <n>|gpio | fill <rrggbb> | init | reboot");
   }
 }
 

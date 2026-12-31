@@ -22,6 +22,12 @@ public:
     if (_done || now - _start < 2000) return true;   // keep animating the dots
     _done = true;
     a.replace(home());
+    if (a.updater()) {
+      const int how = a.updater()->outcome();
+      static char t[48];
+      snprintf(t, sizeof t, how > 0 ? "Updated: this is build %u" : "Update failed: back on build %u", a.updater()->running().number);
+      if (how) a.toast(t, how > 0 ? C_OK : C_ERR);
+    }
 #if MC_UI_REMOTE
     if (a.m().mode() == model::Mode::Remote && !a.m().link().saved) {
       openRemote(a);   // first, choose the node

@@ -42,6 +42,11 @@ Captured from the simulator; names and networks are example data.
 - Notify me, per channel: all, mentions or none. Only messages it lets through
   count as unread, on every badge and in mark all as read.
 - Mark all as read, and a Shortcuts page.
+- A shorter main menu. What is about the node is in Menu > Node Settings: its
+  name, the link to it, radio, auto-add, telemetry, diagnostics and the packet
+  log. Settings holds what is about the Cardputer.
+- Settings > SD card: free space, size, and what the history, backups, text log
+  and recorded names take. It is read when you open it, or with ok.
 - After the burst for a new message, the status LED keeps breathing slowly until
   nothing is unread, with the screen on, on the screensaver or off. It follows
   New message and LED brightness in Settings.
@@ -118,16 +123,59 @@ That updates an existing install and keeps its settings and pairings. The first
 time, use `-t upload`, or a release's `-full.bin` at `0x0`. If the port doesn't
 appear, hold G0 while you plug the cable in.
 
+**After an update over Wi-Fi**, the device may be running from the other half of
+its flash, and a plain write to `0x10000` would go unseen. Write `boot_app0.bin`
+too, which points it back to the first half (`-t upload` does):
+
+```
+esptool --chip esp32s3 --port COM5 write_flash 0xe000 boot_app0.bin 0x10000 firmware.bin
+```
+
+It comes with the Arduino core
+(`framework-arduinoespressif32/tools/partitions/boot_app0.bin`).
+
 ## Connect it
 
-- **Bluetooth:** Menu > Remote node > Find nodes nearby, then the PIN on the
+- **Bluetooth:** Menu > Node Settings > Remote node > Find nodes nearby, then the PIN on the
   node's screen (or 123456 if it has none). A node takes one Bluetooth
   connection at a time, so disconnect your phone first.
-- **Wi-Fi:** Menu > Remote node > Connect over Wi-Fi: your network, its
+- **Wi-Fi:** Menu > Node Settings > Remote node > Connect over Wi-Fi: your network, its
   password, the node's address. 2.4 GHz only. The password is stored
   unencrypted in the Cardputer's flash, never on the SD card.
 
 Set your time zone in Settings.
+
+## Update over Wi-Fi
+
+From test build 9, Settings > Update looks for a newer build. It needs a Wi-Fi
+network, which can be chosen there, also when the node is on Bluetooth.
+
+- **Look on GitHub:** this repository's newest release, described by
+  `update/cardputer.txt`. Always over TLS.
+- **Look on my network:** a computer of your own that offers an image:
+
+  ```
+  python scripts/make_update.py .pio/build/cardputer/firmware.bin
+  ```
+
+  It prints the address to type on the Cardputer. `--write FOLDER` makes the two
+  files for a web server instead. This is plain HTTP, and nothing proves who
+  offers the image, so use it only on a network you trust.
+- **Go back:** the build before this one, which stays in the other half of the
+  flash until the next update.
+
+The Cardputer restarts to look, because a secure connection needs memory that is
+taken in normal running. It then says what it found, and installs it only when
+you press ok. Settings, pairings and history stay.
+
+An image is refused if it is for another board, isn't the size or SHA-256 the
+offer says, or is damaged. A new build has to run for 15 seconds before it
+counts as good. If it crashes, hangs or is restarted before that, the bootloader
+goes back to the build before it, and the device says so. To try that, build
+with `-D MC_TEST_CRASH=1 -D CARDPUTER_BUILD=11` and offer it.
+
+A build says which voice it has, so you see it before installing one that sounds
+different or doesn't speak.
 
 ## Test commands
 
@@ -152,9 +200,13 @@ Test build 7, over Wi-Fi: 43 times screensaver on and off without a freeze or a
 restart, and all of 451 commands over USB answered. With nothing unread, the
 Channels tab showed no counts.
 
+Test build 8: the status LED breathes while messages are unread, and new messages
+count as unread by their channel's Notify me, also after a restart. 63 times
+screensaver on and off, and all of 533 commands answered.
+
 Only in the simulator and unit tests so far: recorded names, the text log,
-counting new messages as unread by each channel's Notify me, mentions still
-counted after a restart, and the breathing LED of test build 8.
+mentions still counted after a restart, and of test build 9 the updates over
+Wi-Fi, Node Settings and the SD card page.
 
 ## Limits
 

@@ -14,9 +14,11 @@ as Bob dm Cardputer over bluetooth
 wait 4000
 expect linked 1
 expect threads 1
-# Menu > Remote node > Connect over Wi-Fi
+# Menu > Node Settings > Remote node > Connect over Wi-Fi
 key menu
-key down 4
+key down 2
+key enter
+key down
 key enter
 key down
 shot lan-remote

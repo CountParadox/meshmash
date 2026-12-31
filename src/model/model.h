@@ -292,6 +292,16 @@ struct Prefs {
 #endif
 #endif
 
+// The SD card, and what this device keeps on it.
+struct CardInfo {
+  bool present = false;           // in, and its size could be read
+  uint32_t totalKb = 0, usedKb = 0;
+  bool historyHere = false;       // the message history is on the card (it was in at the start)
+  uint32_t historyKb = 0, backupKb = 0, textKb = 0, voiceKb = 0;
+  uint16_t backups = 0, textFiles = 0, voices = 0;
+  uint32_t appKb() const { return historyKb + backupKb + textKb + voiceKb; }
+};
+
 struct BackupStatus {
   bool cardPresent;
   bool hasBackup, hasPrevious;
@@ -462,6 +472,7 @@ public:
 
   // Backup.
   virtual BackupStatus backupStatus() const = 0;
+  virtual CardInfo cardInfo() { return CardInfo(); }      // walks the card: up to seconds
   // True on a fresh install (no identity yet) when the SD card holds a backup.
   virtual bool restoreOffered() const = 0;
   virtual bool backupNow() = 0;

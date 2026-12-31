@@ -1,0 +1,88 @@
+# Updates over Wi-Fi: Settings > Update, and the screens of the run that
+# fetches one. (The fetching itself is the board's.)
+# remote-only
+# voice
+wait 3000
+hold esc 900
+key menu
+key down 7
+key enter
+key down
+shot update-settings
+key enter
+shot update-none
+# No network yet: the first row that works is choosing one
+key enter
+wait 2000
+key enter
+type correct horse
+key enter
+wait 500
+shot update-ready
+key up 2
+key enter
+wait 200
+expect looks 1
+key down
+key enter
+shot update-where
+type 5:8000
+key enter
+wait 200
+expect looks 2
+shot update-looking
+# Back to the build before
+key down 2
+key enter
+shot update-back
+key y
+wait 200
+expect backs 1
+# The run that fetches: all it does is on one screen
+update screen
+update checking
+wait 300
+key ctrl+h
+key menu
+shot run-checking
+update found
+wait 300
+shot run-found
+key enter
+wait 300
+expect updating 5
+update loading 42
+wait 400
+shot run-loading
+update failed
+wait 300
+shot run-failed
+key enter
+wait 200
+expect updating 2
+update voice 1
+update found
+wait 300
+shot run-voice
+key esc
+wait 200
+expect leaves 1
+update newest
+wait 300
+shot run-newest
+update done
+wait 300
+shot run-done
+key esc
+wait 100
+expect leaves 1
+# How it went, told by the next start
+update off
+update how 1
+reboot
+wait 3000
+shot update-went
+update how -1
+reboot
+wait 3000
+shot update-failed

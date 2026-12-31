@@ -20,7 +20,7 @@ public:
   ~RemoteAdapter();
 
   // `fs`: this device's flash (UI prefs, history, the saved node).
-  void begin(fs::FS& fs);
+  void begin(fs::FS& fs, bool prefsOnly = false);
   void loop();
 
   // ---- the link (the Remote node screen) ----

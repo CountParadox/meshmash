@@ -19,17 +19,23 @@ const char* yesNo(bool b) { return b ? "on" : "off"; }
 enum MItem { M_READ, M_HDR_MESH, M_JOIN, M_HEARD, M_DISCOVER, M_ADV0, M_ADVF,
              M_HDR_RADIOS, M_GPS, M_BLE,
              M_HDR_DEV, M_DIAG, M_LOG,
-             M_HDR_SYS, M_REMOTE, M_SETTINGS, M_BACKUP, M_KEYS, M_ABOUT, M_REBOOT, M_N };
+             M_HDR_SYS, M_REMOTE, M_NODE, M_SETTINGS, M_BACKUP, M_KEYS, M_ABOUT, M_REBOOT, M_N };
 
 bool remoteMode(App& a) { return a.m().mode() == model::Mode::Remote; }
 
 // Whether a row is there: "Remote node" only in remote mode, and a board that
-// is only ever another node's screen has no GPS or phone link of its own.
+// is only ever another node's screen has no GPS or phone link of its own. That
+// board has a short menu: what is about the node is in "Node Settings".
 bool mShown(App& a, int item) {
-  if (item == M_REMOTE) return remoteMode(a);
 #ifdef MC_REMOTE_ONLY
-  if (item == M_HDR_RADIOS || item == M_GPS || item == M_BLE) return false;
+  switch (item) {
+    case M_HDR_MESH: case M_HDR_RADIOS: case M_GPS: case M_BLE:
+    case M_HDR_DEV: case M_DIAG: case M_LOG: case M_HDR_SYS: case M_REMOTE: return false;
+  }
+#else
+  if (item == M_NODE) return false;
 #endif
+  if (item == M_REMOTE) return remoteMode(a);
   return true;
 }
 
@@ -45,6 +51,14 @@ int mCount(App& a) {
   int n = 0;
   for (int item = 0; item < M_N; item++) n += mShown(a, item);
   return n;
+}
+
+// The node this is a screen of: a menu row's value.
+void linkValue(App& a, MenuItem& it) {
+  model::Link l = a.m().link();
+  bool up = l.state == model::LinkState::Ready;
+  snprintf(it.value, sizeof it.value, "%s", up ? "connected" : !l.saved ? "none" : "not connected");
+  it.valueCol = up ? C_OK : C_WARN;
 }
 
 // One press, unless a phone is connected: dropping it asks first.
@@ -107,14 +121,8 @@ protected:
       case M_DIAG: it.label = "Diagnostics"; break;
       case M_LOG: it.label = "Packet log"; snprintf(it.value, sizeof it.value, "%d", a.m().rxLogCount()); it.valueCol = C_DIM; break;
       case M_HDR_SYS: it.label = "SYSTEM"; it.header = true; break;
-      case M_REMOTE: {
-        it.label = "Remote node";
-        model::Link l = a.m().link();
-        bool up = l.state == model::LinkState::Ready;
-        snprintf(it.value, sizeof it.value, "%s", up ? "connected" : !l.saved ? "none" : "not connected");
-        it.valueCol = up ? C_OK : C_WARN;
-        break;
-      }
+      case M_REMOTE: it.label = "Remote node"; linkValue(a, it); break;
+      case M_NODE: it.label = "Node Settings"; linkValue(a, it); break;
       case M_SETTINGS: it.label = "Settings"; break;
       case M_BACKUP: {
         it.label = "Backup & restore";
@@ -147,6 +155,7 @@ protected:
 #if MC_UI_REMOTE
       case M_REMOTE: openRemote(a); break;
 #endif
+      case M_NODE: openNodeSettings(a); break;
       case M_SETTINGS: openSettings(a); break;
       case M_BACKUP: openBackup(a); break;
       case M_ABOUT: {
@@ -174,41 +183,51 @@ MainMenu s_menu;
 
 // ------------------------------------------------------------- settings
 
-enum SItem { S_HDR_ID, S_NAME, S_MODE, S_REMOTE, S_HDR_RADIO, S_RADIO, S_HDR_TIME, S_TZ, S_CLOCK, S_HDR_DISP, S_THEME, S_BRIGHT, S_TIMEOUT, S_SAVER, S_SAVEROFF, S_CPU, S_TEXT, S_PREVIEW,
+enum SItem { S_HDR_ID, S_NAME, S_MODE, S_REMOTE, S_UPDATE, S_CARD, S_HDR_RADIO, S_RADIO, S_HDR_TIME, S_TZ, S_CLOCK, S_HDR_DISP, S_THEME, S_BRIGHT, S_TIMEOUT, S_SAVER, S_SAVEROFF, S_CPU, S_TEXT, S_PREVIEW,
              S_HDR_IN, S_VIM, S_BALL, S_LOCK, S_SCROLL, S_LOCKOUT, S_SOUND, S_VOLUME, S_SPEAK, S_NOTIFY, S_LEDLEVEL,
              S_HDR_MESH, S_AUTOADD, S_PINGBOT, S_PIN, S_PINMODE,
              S_HDR_GPS, S_GPSADV, S_GPSTIME,
              S_HDR_TELEM, S_TBATT, S_TLOC, S_TENV,
-             S_HDR_DIAG, S_DGRADIO, S_DGSYS, S_DGPOWER, S_DGSTOR, S_DGBT,
+             S_HDR_DIAG, S_DIAG, S_LOG, S_DGRADIO, S_DGSYS, S_DGPOWER, S_DGSTOR, S_DGBT,
              S_HDR_DANGER, S_FACTORY, S_N };
 
 // Whether a row is there. "Trackball" and "Touch Scrolling Direction" are only on boards with one
 // (the T-Deck, which is also the touch board), as are the Storage and Bluetooth pages. A board that
 // is only another node's screen has no mode to choose, no phone link and no GPS.
-bool sShown(int item) {
+// Such a board also has its node's rows on a screen of their own, `node`.
+bool sShown(int item, bool node) {
+#ifndef MC_HAS_UPDATER
+  if (item == S_UPDATE) return false;
+#endif
   if (!MC_HAS_TRACKBALL && (item == S_BALL || item == S_SCROLL)) return false;
 #ifndef MC_BOARD_TDECK
   if (item == S_DGSTOR || item == S_DGBT) return false;
 #endif
 #ifdef MC_REMOTE_ONLY
   switch (item) {
-    case S_MODE: case S_PINGBOT: case S_PIN: case S_PINMODE: case S_HDR_GPS: case S_GPSADV: case S_GPSTIME: return false;
+    case S_MODE: case S_PINGBOT: case S_PIN: case S_PINMODE: case S_HDR_GPS: case S_GPSADV: case S_GPSTIME:
+    case S_HDR_RADIO: case S_HDR_MESH: return false;
+    case S_REMOTE: return true;   // the link: on both
+    case S_NAME: case S_RADIO: case S_AUTOADD: case S_HDR_TELEM: case S_TBATT: case S_TLOC: case S_TENV:
+    case S_HDR_DIAG: case S_DIAG: case S_LOG: case S_DGRADIO: case S_DGSYS: case S_DGPOWER: return node;
   }
+  return !node;
+#else
+  return !node && item != S_CARD && item != S_DIAG && item != S_LOG;   // the last two are in the menu
 #endif
-  return true;
 }
 
 // Row -> item.
-int sItem(int i) {
+int sItem(int i, bool node) {
   int item = 0;
   for (; item < S_N; item++)
-    if (sShown(item) && !i--) break;
+    if (sShown(item, node) && !i--) break;
   return item;
 }
 
-int sCount() {
+int sCount(bool node) {
   int n = 0;
-  for (int item = 0; item < S_N; item++) n += sShown(item);
+  for (int item = 0; item < S_N; item++) n += sShown(item, node);
   return n;
 }
 
@@ -245,24 +264,49 @@ void askPin(App& a) {
 
 class SettingsScreen : public MenuScreen {
 public:
-  const char* title(App&) override { return "Settings"; }
+  explicit SettingsScreen(bool node) : _node(node) {}
+  const char* title(App&) override { return _node ? "Node Settings" : "Settings"; }
 
 protected:
+  const bool _node;   // the node's rows, not this device's
   int count(App&) override {
-    return sCount();
+    return sCount(_node);
   }
   void item(App& a, int i, MenuItem& it) override {
-    i = sItem(i);
+    i = sItem(i, _node);
     const model::Prefs& p = a.m().prefs();
     switch (i) {
+#ifdef MC_REMOTE_ONLY
+      case S_HDR_ID: it.label = "THIS DEVICE"; it.header = true; break;
+#else
       case S_HDR_ID: it.label = "IDENTITY"; it.header = true; break;
+#endif
       case S_NAME: it.label = "Node name"; snprintf(it.value, sizeof it.value, "%s", p.nodeName); break;
       case S_MODE:
         it.label = "Mesh node"; it.choice = true;
         it.enabled = MC_UI_REMOTE;   // a remote node needs Bluetooth
         snprintf(it.value, sizeof it.value, "%s", p.deviceMode == model::Mode::Remote ? "remote (BLE)" : "this device");
         break;
-      case S_REMOTE: it.label = "Remote node"; it.enabled = remoteMode(a); break;
+      case S_REMOTE:
+        it.label = "Remote node"; it.enabled = remoteMode(a);
+        if (it.enabled) linkValue(a, it);
+        break;
+#ifdef MC_HAS_UPDATER
+      case S_UPDATE:
+        it.label = "Update";
+        it.enabled = a.updater();
+        if (a.updater()) snprintf(it.value, sizeof it.value, "build %u", a.updater()->running().number);
+        break;
+#endif
+#ifdef MC_REMOTE_ONLY
+      case S_CARD: {
+        const bool in = a.m().backupStatus().cardPresent;
+        it.label = "SD card";
+        snprintf(it.value, sizeof it.value, "%s", in ? "in" : "none");
+        it.valueCol = in ? C_OK : C_DIM;
+        break;
+      }
+#endif
       case S_HDR_RADIO: it.label = "RADIO"; it.header = true; break;
       case S_RADIO: {
         it.label = "Radio";
@@ -378,7 +422,9 @@ protected:
         it.valueCol = m == model::TelemMode::Everyone ? C_WARN : C_ACCENT;
         break;
       }
-      case S_HDR_DIAG: it.label = "DIAGNOSTIC PAGES"; it.header = true; break;
+      case S_HDR_DIAG: it.label = _node ? "DIAGNOSTICS" : "DIAGNOSTIC PAGES"; it.header = true; break;
+      case S_DIAG: it.label = "Diagnostics"; break;
+      case S_LOG: it.label = "Packet log"; snprintf(it.value, sizeof it.value, "%d", a.m().rxLogCount()); it.valueCol = C_DIM; break;
       case S_DGRADIO: case S_DGSYS: case S_DGPOWER: case S_DGSTOR: case S_DGBT: {
         static const char* const kName[] = {"Radio page", "System page", "Power page", "Storage page", "Bluetooth page"};
         it.label = kName[i - S_DGRADIO];
@@ -394,7 +440,7 @@ protected:
 
   void activate(App& a, int i) override {
     const int row = i;   // adjust() maps the row itself
-    i = sItem(i);
+    i = sItem(i, _node);
     switch (i) {
       case S_NAME:
         a.prompt("Node name", a.m().prefs().nodeName, model::NAME_LEN - 1, [](App& app, int) {
@@ -431,7 +477,15 @@ protected:
 #if MC_UI_REMOTE
       case S_REMOTE: openRemote(a); break;
 #endif
+#ifdef MC_HAS_UPDATER
+      case S_UPDATE: openUpdate(a); break;
+#endif
+#ifdef MC_REMOTE_ONLY
+      case S_CARD: openCard(a); break;
+#endif
       case S_RADIO: openRadio(a); break;
+      case S_DIAG: openDiag(a); break;
+      case S_LOG: openPacketLog(a); break;
       case S_NOTIFY:
       case S_LEDLEVEL: a.flashLed(); break;   // a preview of the colours
       default:
@@ -440,7 +494,7 @@ protected:
   }
 
   void adjust(App& a, int i, int dir) override {
-    i = sItem(i);
+    i = sItem(i, _node);
     model::Prefs p = a.m().prefs();
     switch (i) {
       case S_MODE:
@@ -510,7 +564,7 @@ protected:
   }
 };
 
-SettingsScreen s_settings;
+SettingsScreen s_settings(false), s_node(true);
 
 // ------------------------------------------------------------- radio
 
@@ -753,6 +807,7 @@ void openMainMenu(App& a) {
 }
 bool mainMenuOpen(App& a) { return a.top() == &s_menu; }
 void openSettings(App& a) { s_settings.resetNav(); a.push(&s_settings); }
+void openNodeSettings(App& a) { s_node.resetNav(); a.push(&s_node); }
 void openRadio(App& a) { s_radio.resetNav(); a.push(&s_radio); }
 void openBackup(App& a) { s_backup.resetNav(); a.push(&s_backup); }
 
