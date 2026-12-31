@@ -3,8 +3,10 @@
 #include <unity.h>
 #include <deque>
 #include <vector>
+#include <stdio.h>
 #include <string.h>
 #include "app/remote/companion_client.h"
+#include "app/remote/contact_table.h"
 
 using namespace app;
 
@@ -260,6 +262,44 @@ static void test_link_loss_fails_everything() {
   TEST_ASSERT_TRUE(c.idle());
 }
 
+void test_contact_table() {
+  app::ContactTable t;
+  TEST_ASSERT_TRUE(t.alloc(4));
+  auto make = [](int id, uint8_t len) {
+    cp::Contact c{};
+    memset(c.key, id, sizeof c.key);
+    snprintf(c.name, sizeof c.name, "Contact %d", id);
+    c.type = 1; c.flags = (uint8_t)id; c.outPathLen = len;
+    c.lastAdvert = 1000 + id; c.lat = -33 * id; c.lon = 151 * id; c.lastmod = 2000 + id;
+    for (int i = 0; i < app::ContactTable::routeBytes(len); i++) c.outPath[i] = (uint8_t)(id + i);
+    return c;
+  };
+  auto same = [&](int i, const cp::Contact& want) {
+    cp::Contact got;
+    t.get(i, got);
+    TEST_ASSERT_EQUAL_MEMORY(&want, &got, sizeof got);
+  };
+  // none, direct, 12 one-byte hops (in place), 32 two-byte ones (a block)
+  const cp::Contact a = make(1, 0xFF), b = make(2, 0), c = make(3, 12), d = make(4, 0x40 | 32);
+  TEST_ASSERT_TRUE(t.set(0, a) && t.set(1, d) && t.set(2, b) && t.set(3, c));
+  TEST_ASSERT_FALSE(t.set(4, a));   // full
+  same(0, a); same(1, d); same(2, b); same(3, c);
+  TEST_ASSERT_TRUE(t.set(3, d));    // a long route over a short one, and back
+  same(3, d);
+  TEST_ASSERT_TRUE(t.set(1, c));
+  same(1, c);
+  t.erase(0);
+  TEST_ASSERT_EQUAL(3, t.count());
+  same(0, c); same(1, b); same(2, d);
+  t[2].outPathLen = 0xFF;           // route forgotten
+  cp::Contact got;
+  t.get(2, got);
+  TEST_ASSERT_EQUAL(0, got.outPath[0]);
+  t.clear();
+  TEST_ASSERT_EQUAL(0, t.count());
+  TEST_ASSERT_EQUAL(4, t.max());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_contact_round_trip);
@@ -271,5 +311,6 @@ int main(int, char**) {
   RUN_TEST(test_contact_list_streams);
   RUN_TEST(test_timeout_and_late_reply);
   RUN_TEST(test_link_loss_fails_everything);
+  RUN_TEST(test_contact_table);
   return UNITY_END();
 }

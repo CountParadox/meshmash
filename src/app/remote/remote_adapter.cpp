@@ -33,7 +33,9 @@ constexpr uint32_t PEER_MAGIC = 0x52454550;   // "PEER"
 
 int8_t hopsOf(uint8_t pathLen) { return pathLen == 0xFF ? -1 : (int8_t)(pathLen & 63); }
 
-void toRef(const cp::Contact& c, ContactRef& r) {
+void toRef(const ContactTable& t, int i, ContactRef& r) {
+  cp::Contact c;
+  t.get(i, c);
   memcpy(r.key, c.key, PUB_KEY_SIZE);
   snprintf(r.name, sizeof r.name, "%s", c.name);
   r.type = c.type;
@@ -48,27 +50,23 @@ void toRef(const cp::Contact& c, ContactRef& r) {
 }  // namespace
 
 RemoteAdapter::~RemoteAdapter() {
-  free(_contacts);
   free(_chans);
   free(_seen);
 }
 
 bool RemoteAdapter::allocTables(int maxC, int maxCh) {
   if (maxCh > 16) maxCh = 16;   // what the UI's per-slot mute bits cover
-  if (maxC != _maxContacts) {
-    free(_contacts);
+  if (maxC != _contacts.max()) {
     free(_seen);
-    _contacts = (cp::Contact*)calloc(maxC, sizeof(cp::Contact));
     _seen = (uint8_t*)calloc(maxC / 8 + 1, 1);
-    _maxContacts = _contacts && _seen ? maxC : 0;
-    _nContacts = 0;
+    if (!_seen || !_contacts.alloc(maxC)) return false;
   }
   if (maxCh != _maxChans) {
     free(_chans);
     _chans = (Chan*)calloc(maxCh, sizeof(Chan));
     _maxChans = _chans ? maxCh : 0;
   }
-  return _maxContacts && _maxChans;
+  return _contacts.max() && _maxChans;
 }
 
 namespace {
@@ -89,14 +87,24 @@ void RemoteAdapter::loadCache() {
   bool ok = f.read((uint8_t*)&h, sizeof h) == sizeof h && h.magic == CACHE_MAGIC && h.nContacts <= h.maxContacts &&
             allocTables(h.maxContacts, h.maxChans) && h.maxChans == _maxChans &&
             f.read((uint8_t*)&_self, sizeof _self) == sizeof _self && f.read((uint8_t*)&_dev, sizeof _dev) == sizeof _dev &&
-            f.read((uint8_t*)_chans, _maxChans * sizeof(Chan)) == _maxChans * sizeof(Chan) &&
-            f.read((uint8_t*)_contacts, h.nContacts * sizeof(cp::Contact)) == h.nContacts * sizeof(cp::Contact);
+            f.read((uint8_t*)_chans, _maxChans * sizeof(Chan)) == _maxChans * sizeof(Chan) && readContacts(f, h.nContacts);
   f.close();
-  _nContacts = ok ? h.nContacts : 0;
+  if (!ok) _contacts.clear();
   if (ok) {
     _haveSelf = true;
     syncPrefs();
   }
+}
+
+// `n` contacts from a file, one at a time, in place of the table's.
+bool RemoteAdapter::readContacts(File& f, int n) {
+  _contacts.clear();
+  cp::Contact c;
+  for (int i = 0; i < n; i++) {
+    if (f.read((uint8_t*)&c, sizeof c) != sizeof c) return false;
+    _contacts.set(i, c);
+  }
+  return true;
 }
 
 void RemoteAdapter::markCacheDirty() {
@@ -105,17 +113,21 @@ void RemoteAdapter::markCacheDirty() {
 }
 
 void RemoteAdapter::saveCache() {
-  if (!_maxContacts || !_haveSelf) return;
+  if (!_contacts.max() || !_haveSelf) return;
   char path[32];
   snprintf(path, sizeof path, "/ui/%s-node.bin", _histTag);
   File f = _fs->open(path, "w", true);
   if (!f) return;
-  CacheHeader h{CACHE_MAGIC, (uint16_t)_maxContacts, (uint16_t)_nContacts, (uint8_t)_maxChans, {}};
+  CacheHeader h{CACHE_MAGIC, (uint16_t)_contacts.max(), (uint16_t)_contacts.count(), (uint8_t)_maxChans, {}};
   f.write((const uint8_t*)&h, sizeof h);
   f.write((const uint8_t*)&_self, sizeof _self);
   f.write((const uint8_t*)&_dev, sizeof _dev);
   f.write((const uint8_t*)_chans, _maxChans * sizeof(Chan));
-  f.write((const uint8_t*)_contacts, _nContacts * sizeof(cp::Contact));
+  for (int i = 0; i < _contacts.count(); i++) {
+    cp::Contact c;
+    _contacts.get(i, c);
+    f.write((const uint8_t*)&c, sizeof c);
+  }
   f.close();
   _cacheDirty = false;
   _cacheSavedAt = millis() | 1;
@@ -127,7 +139,7 @@ void RemoteAdapter::begin(fs::FS& fs) {
   resetRuntime();
   _client.reset();
   _wasReady = _synced = _haveSelf = false;
-  _nContacts = 0;
+  _contacts.clear();
   _contactsSince = _contactsAt = _contactsSoon = _pollAt = 0;
   _cacheDirty = _fullSync = false;
   _cacheSavedAt = 0;
@@ -259,7 +271,7 @@ void RemoteAdapter::savePeer() {
 void RemoteAdapter::connectTo(const Peer& p, uint32_t pin) {
   if (!_peerSaved || memcmp(p.addr, _peer.addr, 6)) {
     // Another node: its contacts and channels are not this one's.
-    _nContacts = 0;
+    _contacts.clear();
     _haveSelf = false;
   }
   _peer = p;
@@ -462,7 +474,7 @@ void RemoteAdapter::onReply(uint8_t cmd, uint32_t cookie, const uint8_t* f, int 
     case cp::GET_CONTACTS:
       if (code == cp::RC_CONTACTS_START) {
         if (cookie == CK_SYNC_CHAIN && _seen) {   // the whole list follows
-          memset(_seen, 0, _maxContacts / 8 + 1);
+          memset(_seen, 0, _contacts.max() / 8 + 1);
           _fullSync = true;
         }
       } else if (code == cp::RC_CONTACT) {
@@ -472,11 +484,8 @@ void RemoteAdapter::onReply(uint8_t cmd, uint32_t cookie, const uint8_t* f, int 
         if (_fullSync) {   // contacts the node no longer has
           _fullSync = false;
           if (code == cp::RC_END_OF_CONTACTS)
-            for (int i = _nContacts - 1; i >= 0; i--)
-              if (!(_seen[i / 8] & (1 << (i % 8)))) {
-                memmove(&_contacts[i], &_contacts[i + 1], sizeof(cp::Contact) * (_nContacts - i - 1));
-                _nContacts--;
-              }
+            for (int i = _contacts.count() - 1; i >= 0; i--)
+              if (!(_seen[i / 8] & (1 << (i % 8)))) _contacts.erase(i);
           markCacheDirty();
         }
         if (code == cp::RC_END_OF_CONTACTS && len >= 5) {
@@ -737,7 +746,7 @@ void RemoteAdapter::gotMessage(const cp::Msg& m) {
     storeChannel(m.channelIdx, out);
     return;
   }
-  cp::Contact* from = findContact(m.keyPrefix, 6);
+  const ContactTable::Entry* from = findContact(m.keyPrefix, 6);
   if (m.pathLen == 0 || m.pathLen == 0xFF) noteSignal(m.keyPrefix, m.snr_x4 / 4.0f, _lastRssi);
   if (m.txtType == cp::TXT_CLI) {
     if (_req.state == model::Req::Busy && _req.kind == ReqKind::Cli && !memcmp(_req.key, m.keyPrefix, 6))
@@ -852,29 +861,27 @@ void RemoteAdapter::groupHash(const Chan& ch, uint32_t ts, const char* text, uin
 
 // ------------------------------------------------------------------ contacts
 
-cp::Contact* RemoteAdapter::findContact(const uint8_t* key, int len) const {
-  for (int i = 0; i < _nContacts; i++)
-    if (!memcmp(_contacts[i].key, key, len)) return &_contacts[i];
-  return nullptr;
+const ContactTable::Entry* RemoteAdapter::findContact(const uint8_t* key, int len) const {
+  int i = contactIndex(key, len);
+  return i < 0 ? nullptr : &_contacts[i];
 }
 
 int RemoteAdapter::contactIndex(const uint8_t* key, int len) const {
-  for (int i = 0; i < _nContacts; i++)
+  for (int i = 0; i < _contacts.count(); i++)
     if (!memcmp(_contacts[i].key, key, len)) return i;
   return -1;
 }
 
 bool RemoteAdapter::contactAt(int i, ContactRef& r) const {
-  if (i < 0 || i >= _nContacts) return false;
-  toRef(_contacts[i], r);
+  if (i < 0 || i >= _contacts.count()) return false;
+  toRef(_contacts, i, r);
   return true;
 }
 
 void RemoteAdapter::putContact(const cp::Contact& c) {
   int i = contactIndex(c.key, cp::KEY);
-  if (i >= 0) _contacts[i] = c;
-  else if (_nContacts < _maxContacts) _contacts[i = _nContacts++] = c;
-  else return;
+  if (i < 0) i = _contacts.count();
+  if (!_contacts.set(i, c)) return;
   // During a full list, mark it as still there. (Insertion order keeps the
   // marks valid: new contacts go at the end.)
   if (_fullSync) _seen[i / 8] |= (uint8_t)(1 << (i % 8));
@@ -885,14 +892,15 @@ void RemoteAdapter::putContact(const cp::Contact& c) {
 void RemoteAdapter::dropContact(const uint8_t* key) {
   int i = contactIndex(key, cp::KEY);
   if (i < 0) return;
-  memmove(&_contacts[i], &_contacts[i + 1], sizeof(cp::Contact) * (_nContacts - i - 1));
-  _nContacts--;
+  _contacts.erase(i);
   markCacheDirty();
   _rev++;
 }
 
-void RemoteAdapter::updateContact(const cp::Contact& c) {
+void RemoteAdapter::updateContact(int i) {
   uint8_t f[cp::MAX_FRAME];
+  cp::Contact c;
+  _contacts.get(i, c);
   q(f, cp::encodeContact(f, c));
 }
 
@@ -902,28 +910,28 @@ void RemoteAdapter::refreshContact(const uint8_t* key) {
 }
 
 void RemoteAdapter::setFavourite(int i, bool fav) {
-  if (i < 0 || i >= _nContacts) return;
-  cp::Contact& c = _contacts[i];
+  if (i < 0 || i >= _contacts.count()) return;
+  ContactTable::Entry& c = _contacts[i];
   if ((bool)(c.flags & 1) == fav) return;
   c.flags = fav ? (c.flags | 1) : (c.flags & ~1);
-  updateContact(c);
+  updateContact(i);
   configChanged();
   _rev++;
 }
 
 void RemoteAdapter::setTelemetry(int i, uint8_t telem) {
-  if (i < 0 || i >= _nContacts) return;
-  cp::Contact& c = _contacts[i];
+  if (i < 0 || i >= _contacts.count()) return;
+  ContactTable::Entry& c = _contacts[i];
   uint8_t flags = (uint8_t)((c.flags & ~0x0E) | ((telem & 7) << 1));
   if (flags == c.flags) return;
   c.flags = flags;
-  updateContact(c);
+  updateContact(i);
   configChanged();
   _rev++;
 }
 
 bool RemoteAdapter::removeContact(int i) {
-  if (i < 0 || i >= _nContacts) return false;
+  if (i < 0 || i >= _contacts.count()) return false;
   uint8_t f[cp::MAX_FRAME];
   if (!q(f, cp::encKeyCmd(f, cp::REMOVE_CONTACT, _contacts[i].key))) return false;
   _msgs.forget(ThreadKey::direct(_contacts[i].key));
@@ -933,7 +941,7 @@ bool RemoteAdapter::removeContact(int i) {
 }
 
 bool RemoteAdapter::resetPath(int i) {
-  if (i < 0 || i >= _nContacts) return false;
+  if (i < 0 || i >= _contacts.count()) return false;
   uint8_t f[cp::MAX_FRAME];
   if (!q(f, cp::encKeyCmd(f, cp::RESET_PATH, _contacts[i].key))) return false;
   _contacts[i].outPathLen = 0xFF;
@@ -943,11 +951,11 @@ bool RemoteAdapter::resetPath(int i) {
 }
 
 void RemoteAdapter::forgetRoute(const uint8_t* key) {
-  cp::Contact* c = findContact(key, cp::KEY);
-  if (!c) return;
+  int i = contactIndex(key, cp::KEY);
+  if (i < 0) return;
   uint8_t f[cp::MAX_FRAME];
-  q(f, cp::encKeyCmd(f, cp::RESET_PATH, c->key));
-  c->outPathLen = 0xFF;
+  q(f, cp::encKeyCmd(f, cp::RESET_PATH, _contacts[i].key));
+  _contacts[i].outPathLen = 0xFF;
 }
 
 bool RemoteAdapter::addHeard(int i) {
@@ -1109,7 +1117,7 @@ bool RemoteAdapter::requestSent(const uint8_t* f, int len, ReqKind kind, int ci)
 }
 
 bool RemoteAdapter::login(int ci, const char* password) {
-  if (ci < 0 || ci >= _nContacts) return false;
+  if (ci < 0 || ci >= _contacts.count()) return false;
   uint8_t f[cp::MAX_FRAME];
   int n = cp::encLogin(f, _contacts[ci].key, password);
   if (!requestSent(f, n, ReqKind::Login, ci)) return false;
@@ -1118,19 +1126,19 @@ bool RemoteAdapter::login(int ci, const char* password) {
 }
 
 bool RemoteAdapter::requestStats(int ci) {
-  if (ci < 0 || ci >= _nContacts) return false;
+  if (ci < 0 || ci >= _contacts.count()) return false;
   uint8_t f[cp::MAX_FRAME];
   return requestSent(f, cp::encKeyCmd(f, cp::SEND_STATUS_REQ, _contacts[ci].key), ReqKind::Status, ci);
 }
 
 bool RemoteAdapter::requestTelemetry(int ci) {
-  if (ci < 0 || ci >= _nContacts) return false;
+  if (ci < 0 || ci >= _contacts.count()) return false;
   uint8_t f[cp::MAX_FRAME];
   return requestSent(f, cp::encTelemetryReq(f, _contacts[ci].key), ReqKind::Telemetry, ci);
 }
 
 bool RemoteAdapter::requestNeighbours(int ci) {
-  if (ci < 0 || ci >= _nContacts) return false;
+  if (ci < 0 || ci >= _contacts.count()) return false;
   // version 0, count, offset (2), order (2 = strongest first), key prefix bytes, 4 random
   uint8_t req[11] = {REQ_GET_NEIGHBOURS, 0, MAX_NEIGH, 0, 0, 2, 4};
   _plat.randomBytes(&req[7], 4);
@@ -1140,15 +1148,16 @@ bool RemoteAdapter::requestNeighbours(int ci) {
 }
 
 bool RemoteAdapter::sendCommand(int ci, const char* cmd) {
-  if (ci < 0 || ci >= _nContacts) return false;
+  if (ci < 0 || ci >= _contacts.count()) return false;
   uint8_t f[cp::MAX_FRAME];
   int n = cp::encSendText(f, cp::TXT_CLI, 0, uniqueNow(), _contacts[ci].key, cmd);
   return requestSent(f, n, ReqKind::Cli, ci);
 }
 
 bool RemoteAdapter::tracePath(int ci) {
-  if (!requestIdle() || ci < 0 || ci >= _nContacts) return false;
-  const cp::Contact& c = _contacts[ci];
+  if (!requestIdle() || ci < 0 || ci >= _contacts.count()) return false;
+  cp::Contact c;
+  _contacts.get(ci, c);
   if (c.outPathLen == 0xFF) {
     snprintf(_req.text, sizeof _req.text, "No route known yet: send a message first");
     _req.state = model::Req::Failed;
@@ -1182,7 +1191,7 @@ bool RemoteAdapter::tracePath(int ci) {
 }
 
 bool RemoteAdapter::ping(int ci) {
-  if (ci < 0 || ci >= _nContacts) return false;
+  if (ci < 0 || ci >= _contacts.count()) return false;
   if (_contacts[ci].type != 1) {   // not a companion: repeaters, rooms, sensors answer status requests
     bool ok = requestStats(ci);
     if (ok) _req.kind = ReqKind::Ping;
@@ -1327,8 +1336,8 @@ model::Diag RemoteAdapter::diag() const {
   d.battMv = _plat.batteryMv();   // this device's (the node's is in link())
   d.battPct = batteryPercent(d.battMv);
   d.charging = _plat.charging();
-  d.contacts = (uint16_t)_nContacts;
-  d.contactsMax = (uint16_t)_maxContacts;
+  d.contacts = (uint16_t)_contacts.count();
+  d.contactsMax = (uint16_t)_contacts.max();
   d.channels = (uint8_t)channelCount();
   d.channelsMax = (uint8_t)_maxChans;
   return d;
@@ -1384,7 +1393,13 @@ bool RemoteAdapter::backupNow() {
   }
   sec[n++] = {"node", (const uint8_t*)&ns, sizeof ns};
   sec[n++] = {"channels", (const uint8_t*)_chans, (uint32_t)(_maxChans * sizeof(Chan))};
-  sec[n++] = {"contacts", (const uint8_t*)_contacts, (uint32_t)(_nContacts * sizeof(cp::Contact))};
+  sec[n++] = {"contacts", nullptr, (uint32_t)(_contacts.count() * sizeof(cp::Contact)), nullptr,
+              [](void* t, int i, uint8_t* out) {
+                cp::Contact c;
+                ((const ContactTable*)t)->get(i, c);
+                memcpy(out, &c, sizeof c);
+              },
+              &_contacts, sizeof(cp::Contact)};
   if (_ui.backupIdentity && _havePrivKey) sec[n++] = {"identity", _privKey, sizeof _privKey};
   sec[n++] = {"/ui/prefs.bin", (const uint8_t*)&_ui, sizeof _ui};
   bool ok = Backup::writeSections(*sd, backupPath(false), backupPath(true), sec, n, now(), _dev.version, _bk.error,
@@ -1404,10 +1419,8 @@ bool RemoteAdapter::readBackupSection(void* ctx, const char* name, File& f, uint
     return f.read((uint8_t*)a._chans, n) == n;
   } else if (!strcmp(name, "contacts")) {
     int count = (int)(len / sizeof(cp::Contact));
-    if (count > a._maxContacts) count = a._maxContacts;
-    a._nContacts = 0;
-    if (count && f.read((uint8_t*)a._contacts, count * sizeof(cp::Contact)) != count * sizeof(cp::Contact)) return false;
-    a._nContacts = count;
+    if (count > a._contacts.max()) count = a._contacts.max();
+    return a.readContacts(f, count);
   } else if (!strcmp(name, "identity") && len == 64) {
     a._rs.haveKey = f.read(a._rs.key, 64) == 64;
   } else if (!strncmp(name, "/ui/r", 5) &&
@@ -1496,8 +1509,8 @@ void RemoteAdapter::restoreStep() {
         _rs.idx = 0;
         break;
       case 7:
-        if (_rs.idx < _nContacts) {
-          q(f, cp::encodeContact(f, _contacts[_rs.idx]));
+        if (_rs.idx < _contacts.count()) {
+          updateContact(_rs.idx);
           _rs.idx++;
           continue;
         }

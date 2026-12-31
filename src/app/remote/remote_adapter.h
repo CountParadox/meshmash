@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include "app/adapter_base.h"
 #include "app/remote/companion_client.h"
+#include "app/remote/contact_table.h"
 
 namespace app {
 
@@ -59,7 +60,7 @@ public:
   uint32_t uptimeMs() const override;
   void selfKey(uint8_t out[6]) const override { memcpy(out, _self.key, 6); }
 
-  int contactCount() const override { return _nContacts; }
+  int contactCount() const override { return _contacts.count(); }
   void setFavourite(int i, bool fav) override;
   bool removeContact(int i) override;
   bool resetPath(int i) override;
@@ -149,8 +150,8 @@ private:
   void gotMessage(const cp::Msg& m);
   void putContact(const cp::Contact& c);
   void dropContact(const uint8_t* key);
-  cp::Contact* findContact(const uint8_t* key, int len) const;
-  void updateContact(const cp::Contact& c);   // to the node
+  const ContactTable::Entry* findContact(const uint8_t* key, int len) const;
+  void updateContact(int i);                  // ours to the node
   void refreshContact(const uint8_t* key);    // from the node
   int slotOf(int i) const;
   int freeSlot() const;
@@ -165,6 +166,7 @@ private:
   // before the link is up.
   void loadCache();
   void saveCache();
+  bool readContacts(File& f, int n);
   void markCacheDirty();
   bool allocTables(int maxContacts, int maxChans);
   static bool readBackupSection(void* ctx, const char* name, File& f, uint32_t len);
@@ -183,8 +185,7 @@ private:
   cp::DeviceInfo _dev{};
   cp::SelfInfo _self{};
   bool _haveSelf = false;
-  cp::Contact* _contacts = nullptr;
-  int _nContacts = 0, _maxContacts = 0;
+  ContactTable _contacts;
   Chan* _chans = nullptr;
   int _maxChans = 0;
   int _syncChan = 0;

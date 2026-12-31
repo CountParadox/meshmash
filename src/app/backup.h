@@ -47,6 +47,10 @@ public:
     const uint8_t* data;
     uint32_t len;
     fs::FS* file = nullptr;   // or: the contents of file `name` on this filesystem
+    // or: made as it is written, `len` / `itemSize` items of up to 256 bytes
+    void (*item)(void* ctx, int i, uint8_t* out) = nullptr;
+    void* ctx = nullptr;
+    uint32_t itemSize = 0;
   };
   static bool writeSections(fs::FS& sd, const char* path, const char* prevPath, const Section* s, int n, uint32_t now,
                             const char* fw, char* err, size_t en);

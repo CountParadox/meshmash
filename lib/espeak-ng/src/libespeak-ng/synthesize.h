@@ -32,7 +32,7 @@ extern "C"
 
 #define espeakINITIALIZE_PHONEME_IPA 0x0002 // move this to speak_lib.h, after eSpeak version 1.46.02
 
-#define N_PHONEME_LIST 260 // MeshMash: 1000 upstream; say.c never gives it more than a short clause at a time
+#define N_PHONEME_LIST 200 // MeshMash: 1000 upstream; say.c never gives it more than a short clause at a time
 // enough for source[N_TR_SOURCE] full of text, else it will truncate
 
 #define N_SEQ_FRAMES  25 // max frames in a spectrum sequence (real max is ablut 8)
@@ -417,7 +417,7 @@ extern const unsigned char env_fall[128];
 #define WCMD_SONIC_SPEED 15
 #define WCMD_PHONEME_ALIGNMENT 16
 
-#define N_WCMDQ   170
+#define N_WCMDQ   100 // MeshMash: 170 upstream; the frame pool is as long
 #define MIN_WCMDQ  25   // need this many free entries before adding new phoneme
 
 #if ESPEAK_HEAP_HACK

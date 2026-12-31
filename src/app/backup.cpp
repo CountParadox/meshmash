@@ -213,6 +213,19 @@ bool Backup::writeSections(fs::FS& sd, const char* path, const char* prevPath, c
       in.close();
       continue;
     }
+    if (s[i].item) {
+      uint32_t crc = 0, items = s[i].len / s[i].itemSize;
+      for (uint32_t k = 0; k < items; k++) {
+        s[i].item(s[i].ctx, (int)k, buf);
+        crc = crc32(crc, buf, s[i].itemSize);
+      }
+      ok = put(out, plen) && out.write((const uint8_t*)s[i].name, plen) == plen && put(out, s[i].len) && put(out, crc);
+      for (uint32_t k = 0; ok && k < items; k++) {
+        s[i].item(s[i].ctx, (int)k, buf);
+        ok = out.write(buf, s[i].itemSize) == s[i].itemSize;
+      }
+      continue;
+    }
     uint32_t crc = crc32(0, s[i].data, s[i].len);
     ok = put(out, plen) && out.write((const uint8_t*)s[i].name, plen) == plen && put(out, s[i].len) && put(out, crc) &&
          out.write(s[i].data, s[i].len) == s[i].len;
