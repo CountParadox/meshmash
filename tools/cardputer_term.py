@@ -45,7 +45,7 @@ def lines(p, secs, want=None):
 
 # What each command answers. An answer that comes late is printed, but not
 # taken for the next command's.
-ANSWERS = {"stat": "stat:", "link": "link:", "voice": "voice:", "chans": "chans:", "saver": "ok: screensaver", "vol": "ok: volume",
+ANSWERS = {"stat": "stat:", "link": "link:", "voice": "voice:", "chans": "chans:", "saver": "ok: screensaver", "light": "ok: light", "vol": "ok: volume",
            "mute": "ok: sound", "unmute": "ok: sound", "speak": "ok", "msg": "ok", "chan": "ok", "beep": "ok", "say": "ok"}
 
 def ask(p, c):

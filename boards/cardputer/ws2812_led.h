@@ -12,7 +12,10 @@ public:
   explicit Ws2812Led(St7789Display& power) : _power(power) {}
   void begin();   // dark at boot
   void set(uint8_t r, uint8_t g, uint8_t b) override;
+  bool breathes() const override { return true; }
+  void hold(bool on) override;
 
 private:
   St7789Display& _power;
+  bool _held = false, _lit = false;
 };

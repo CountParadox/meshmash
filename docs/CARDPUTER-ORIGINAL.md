@@ -42,6 +42,9 @@ Captured from the simulator; names and networks are example data.
 - Notify me, per channel: all, mentions or none. Only messages it lets through
   count as unread, on every badge and in mark all as read.
 - Mark all as read, and a Shortcuts page.
+- After the burst for a new message, the status LED keeps breathing slowly until
+  nothing is unread, with the screen on, on the screensaver or off. It follows
+  New message and LED brightness in Settings.
 - The clock is set as soon as the node connects, not after a long contact list.
 
 **Wi-Fi** (`src/app/remote/stream_framer.h`, `boards/common/esp32/lan_link.*`)
@@ -149,13 +152,17 @@ Test build 6, over Wi-Fi: 43 times screensaver on and off without a freeze or a
 restart, and all of 174 commands over USB answered.
 
 Only in the simulator and unit tests so far: recorded names, the text log, and
-what test build 7 changes: which messages count as unread.
+what test builds 7 and 8 change: which messages count as unread, and the LED.
 
 ## Limits
 
 - The first 16 channels of the node are shown.
 - With 350 contacts, over Wi-Fi, about 95 KB of memory is free, and at least
   47 KB was while it spoke (test build 6). Speech is skipped below 60 KB free.
+- The status LED gets its power through the backlight's switch, so the backlight
+  is at full while the LED breathes, and the colours are drawn darker to make up
+  for it. That uses more battery for as long as messages wait. With the screen
+  off, the backlight is on only for the length of each breath.
 - The infrared LED and the Grove port aren't used.
 - The phone app and the Cardputer can't use one node over Wi-Fi together:
   the node serves whichever connected last.

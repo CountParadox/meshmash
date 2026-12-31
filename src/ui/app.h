@@ -130,6 +130,9 @@ public:
   // new message does (screen, light, chime, voice, as set), with nothing stored.
   void testSaver(bool on) { if (on) startSaver(_now); else { endSaver(); _lastInput = _now; } }
   bool saverOn() const { return _saver; }
+  // The light breathing as if a message waited, for up to 30 s.
+  void testLight(bool on) { _lightTest = on ? (_now + 30000) | 1 : 0; }
+  bool breathing() const { return _breathing; }
   void testVolume(uint8_t level);
   void testMessage(const model::Thread& t, const char* text);
   // The unread count changed by a setting, not by a message: no alert for it.
@@ -210,6 +213,8 @@ private:
   void drawPairing();
   void entered();
   uint32_t ledTick(uint32_t now);   // ms until the next colour, 0: idle
+  uint32_t breathe(uint32_t now);   // the same, between bursts
+  void flush();
 
   model::MeshModel& _m;
   hal::Display& _d;
@@ -250,6 +255,11 @@ private:
   uint32_t _ledStart = 0;        // when the burst started
   bool _ledOn = false;           // a burst is playing
   int _ledStep = -1;             // the colour showing (-1: off)
+  bool _breathing = false;       // messages wait: a slow breath, over and over
+  uint32_t _breathAt = 0;        // when this breath started
+  int _breathLv = 0;             // how bright it is now
+  uint32_t _lightTest = 0;       // breathe until then, asked for by command
+  uint8_t _shade = 255;          // see hal::Display::shade()
   bool _asleep = false;
   // The screensaver: a dimmed clock wandering about. Any key ends it and does nothing else.
   bool _saver = false;

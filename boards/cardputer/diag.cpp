@@ -52,10 +52,11 @@ static void pretend(char* c, ui::App& app) {
 
 static void run(char* c, ui::App& app, St7789Display& d, MatrixKeyboard& k, Esp32Platform& p) {
   if (!strcmp(c, "stat")) {
-    usb.printf("stat: up %lu s, sd %s, heap %u (min %u, block %u), asleep %d locked %d, batt %u mV, keys %lu, contacts %d channels %d unread %u\n",
+    usb.printf("stat: up %lu s, sd %s, heap %u (min %u, block %u), asleep %d locked %d, batt %u mV, keys %lu, contacts %d channels %d unread %u, light %s\n",
                   (unsigned long)(millis() / 1000), p.sd() ? "yes" : "no", (unsigned)p.heapFree(), (unsigned)p.heapMin(),
                   (unsigned)p.heapMaxBlock(), app.asleep(), app.locked(), board.getBattMilliVolts(), (unsigned long)k.presses(),
-                  app.m().contactCount(), app.m().channelCount(), app.m().unreadTotal());
+                  app.m().contactCount(), app.m().channelCount(), app.m().unreadTotal(),
+                  app.breathing() ? "breathing" : "off");
   } else if (!strcmp(c, "link")) {
     static const char* const kS[] = {"idle", "scanning", "connecting", "pairing", "ready", "lost"};
     model::Link l = app.m().link();
@@ -82,6 +83,9 @@ static void run(char* c, ui::App& app, St7789Display& d, MatrixKeyboard& k, Esp3
   } else if (!strcmp(c, "saver") || !strcmp(c, "saver on") || !strcmp(c, "saver off")) {
     app.testSaver(strcmp(c, "saver off") != 0);
     usb.printf("ok: screensaver %s, %u unread\n", app.saverOn() ? "on" : "off", app.m().unreadTotal());
+  } else if (!strcmp(c, "light on") || !strcmp(c, "light off")) {
+    app.testLight(!strcmp(c, "light on"));
+    usb.printf("ok: light %s\n", !strcmp(c, "light on") ? "on for 30 s" : "off, unless messages wait");
   } else if (!strncmp(c, "vol ", 4)) {
     app.testVolume((uint8_t)atoi(c + 4));
     if (g_diagBeep) g_diagBeep();
@@ -142,7 +146,7 @@ static void run(char* c, ui::App& app, St7789Display& d, MatrixKeyboard& k, Esp3
     delay(50);
     ESP.restart();
   } else if (c[0]) {
-    usb.println("? stat | link | voice | say <text> | beep | saver on|off | msg <name>|<text> | chan <slot>|<name>|<text> | chans | vol <1-5> | mute | unmute | speak off|who|all | mictest | micplay | shot | key <row> <col> | bl <n>|gpio | fill <rrggbb> | init | reboot");
+    usb.println("? stat | link | voice | say <text> | beep | saver on|off | light on|off | msg <name>|<text> | chan <slot>|<name>|<text> | chans | vol <1-5> | mute | unmute | speak off|who|all | mictest | micplay | shot | key <row> <col> | bl <n>|gpio | fill <rrggbb> | init | reboot");
   }
 }
 

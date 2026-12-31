@@ -12,6 +12,11 @@ public:
   // False for a single-colour light (the T-Deck's key backlight): it blinks
   // instead of stepping through colours, and only the brightness counts.
   virtual bool colour() const { return true; }
+  // True for a light that may breathe slowly for as long as messages wait.
+  virtual bool breathes() const { return false; }
+  // The screen is on and the light is breathing: keep its power up through the
+  // dark part too, where switching that would show on the screen.
+  virtual void hold(bool on) { (void)on; }
 };
 
 }  // namespace hal

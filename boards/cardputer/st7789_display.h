@@ -13,14 +13,16 @@ public:
   bool bigEndian() const override { return true; }
   void pushRows(int y, int h, const uint16_t* px) override;
   void setBacklight(uint8_t level) override;
+  uint8_t shade() const override { return _railHeld ? _level : 255; }
   void sleep(bool on) override;
   void backlightRaw(int level);   // diagnostics: <0 = plain GPIO high, else PWM duty
   void backlightPwm(uint32_t hz, uint8_t duty);   // diagnostics: try a PWM frequency
   void reinit() { _ready = false; begin(); }
   // The backlight pin also switches the power the RGB LED runs on. Dimming
   // chops that power, and the LED forgets its colour each time it drops:
-  // hold it fully on while the LED shows something (the backlight goes to
-  // full meanwhile; a sleeping panel lets the least of it through).
+  // hold it fully on while the LED shows something. The backlight goes to full
+  // meanwhile, so shade() has the picture drawn darker; a sleeping panel lets
+  // the least of it through.
   void ledPower(bool on);
 
 private:

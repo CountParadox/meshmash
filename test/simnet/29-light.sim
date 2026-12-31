@@ -1,0 +1,80 @@
+# The original Cardputer's light: breathes for as long as messages wait, with the
+# screen on, on the screensaver and off, and stops when they are read.
+# remote-only
+# voice
+node Ivy 7
+node Kim 8
+as Ivy advert
+wait 3000
+key menu
+key down 4
+key enter
+wait 2000
+hold esc 900
+expect breathing 0
+expect backlight 0
+expect glow 0
+as Ivy dm Cardputer one
+wait 6000
+expect breathing 1
+expect leds 1
+expect glow 128
+# steady: held at full through the dark part too
+expect backlight 1
+wait 700
+expect backlight 1
+wait 700
+expect backlight 1
+shot light-home
+# still going on the screensaver, an hour on
+wait 3600000
+expect saver 1
+expect breathing 1
+expect glow 128
+shot light-saver
+# read: it stops, and the backlight is let go
+key enter
+wait 100
+key enter
+wait 500
+expect unread 0
+expect breathing 0
+expect backlight 0
+wait 5000
+expect backlight 0
+shot light-read
+hold esc 900
+# a quiet channel leaves it dark
+key right 3
+key tab
+key down
+key enter
+key enter
+hold esc 900
+as Kim chan 0 just talking
+wait 5000
+expect unread 0
+expect breathing 0
+# with the screen off
+pref saver off
+wait 700000
+expect screen off
+as Ivy dm Cardputer two
+wait 10000
+expect screen off
+expect breathing 1
+expect glow 128
+# not if new messages don't use the light
+pref notify dark
+wait 200
+expect breathing 0
+wait 200
+expect backlight 0
+pref notify led
+wait 200
+expect breathing 1
+# messages still waiting after a restart
+reboot
+wait 5000
+expect unread 1
+expect breathing 1

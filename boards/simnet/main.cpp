@@ -84,18 +84,28 @@ public:
 };
 SimSound g_sound;
 
-// Counts bursts: each time it lights up from dark.
+// Counts bursts: each starts with red. Breathing isn't one. As on the
+// Cardputer, it needs the backlight fully on while it shows something.
 class SimLed : public hal::Led {
 public:
   void set(uint8_t r, uint8_t g, uint8_t b) override {
-    bool lit = r || g || b;
-    if (lit && !_lit) bursts++;
-    _lit = lit;
+    if (r && !g && !b) bursts++;
+    if (b > peak) peak = b;
+    _lit = r || g || b;
+    if (display) display->full = _lit || _held;
   }
-  int bursts = 0;
+#ifdef MC_REMOTE_ONLY
+  bool breathes() const override { return true; }
+#endif
+  void hold(bool on) override {
+    _held = on;
+    if (display) display->full = _lit || _held;
+  }
+  int bursts = 0, peak = 0;
+  sim::SimDisplay* display = nullptr;
 
 private:
-  bool _lit = false;
+  bool _lit = false, _held = false;
 };
 SimLed g_led;
 
@@ -489,6 +499,9 @@ private:
     else if (!strcmp(what, "muted")) got = !_ui.prefs().sound;
     else if (!strcmp(what, "speeches")) got = g_sound.speeches;
     else if (!strcmp(what, "leds")) got = g_led.bursts;   // LED bursts since the start
+    else if (!strcmp(what, "breathing")) got = _app && _app->breathing();
+    else if (!strcmp(what, "glow")) { got = g_led.peak; g_led.peak = 0; }   // the brightest blue since last asked
+    else if (!strcmp(what, "backlight")) got = g_led.display && g_led.display->full;   // held at full for the light
     else if (!strcmp(what, "chanunread")) {   // expect chanunread <slot> <n>: one channel's own count
       long slot = atol(val), want2 = -1;
       sscanf(arg, "%*15s %*15s %ld", &want2);
@@ -612,6 +625,7 @@ int main(int argc, char** argv) {
   static sim::SimDisplay display;
   static sim::SimKeyboard kb(&g_now);
   static ui::App ui(model, display, kb, &g_sound);
+  g_led.display = &display;
   ui.setLed(&g_led);
   static NetWorld world(data, adapter, remote, pipe, ifaces, platform);
   return sim::runScript(in, out, ui, ui::screens::boot(), kb, display, g_now, world);

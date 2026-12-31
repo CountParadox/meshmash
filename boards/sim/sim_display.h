@@ -18,6 +18,8 @@ public:
     _pushedRows += h;
   }
   void setBacklight(uint8_t level) override { _bl = level; }
+  bool full = false;   // something else holds the backlight at full
+  uint8_t shade() const override { return full ? _bl : 255; }
 
   bool writePpm(const char* path) const {
     FILE* f = fopen(path, "wb");

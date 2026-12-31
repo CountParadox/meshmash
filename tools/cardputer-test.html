@@ -72,6 +72,8 @@ const TESTS = [
    b:[["Start it","saver on"],["Stop it","saver off"]]},
   {id:"light", name:"Screensaver and a new message", ask:"Does a message alert you while the screensaver is on, as you've set it?",
    b:[["Start it","saver on"],["Pretend message","msg Sam|Anyone home?"]]},
+  {id:"breathe", name:"Light while messages wait", ask:"Does it go slowly up and down? Does the screen keep about the same brightness? It should do this by itself for as long as the count at the top isn't 0.",
+   b:[["Try it for 30 s","light on"],["Stop","light off"]]},
   {id:"notify", name:"Channel alerts", chan:true, ask:"Set Notify me on that channel first. All: both alert. Mentions: only the second. None: neither.",
    b:[["Ordinary message","chan {n}|Sam|Morning all"],["One that names you","chan {n}|Sam|@me are you there?"]]},
   {id:"read", name:"Mark all as read", hand:true, ask:"On the Cardputer, press Ctrl+R, or choose the first row of the menu. Does the unread count clear?", b:[]},
@@ -107,7 +109,7 @@ function onLine(line) {
 
 // What each command answers: one that comes late is logged, but not taken for
 // the next command's.
-const ANSWERS = {stat:"stat:", link:"link:", voice:"voice:", chans:"chans:", shot:"SHOT", saver:"ok: screensaver", vol:"ok: volume",
+const ANSWERS = {stat:"stat:", link:"link:", voice:"voice:", chans:"chans:", shot:"SHOT", saver:"ok: screensaver", light:"ok: light", vol:"ok: volume",
                  mute:"ok: sound", unmute:"ok: sound", speak:"ok", msg:"ok", chan:"ok", beep:"ok", say:"ok"};
 function answer(line) {
   if (!waiter) return;

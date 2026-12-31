@@ -6,6 +6,7 @@
 #include "ui/screens/screens.h"
 #include "ui/speech.h"
 #include "ui/tz.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <initializer_list>
@@ -863,6 +864,11 @@ uint32_t App::loop(uint32_t now) {
   if (_toastUntil && (int32_t)(now - _toastUntil) >= 0) { _toastUntil = 0; _dirty = true; }
 
   if (_saver) saverStep(now);
+  const uint32_t led = ledTick(now);
+  if (!_asleep && _d.shade() != _shade) {
+    _shade = _d.shade();
+    _dirty = _forceFlush = true;
+  }
   if (_dirty && !_asleep) render();
   // A moving marquee needs the next frame; only changed rows are sent.
   if (_animating && !_asleep) {
@@ -885,7 +891,6 @@ uint32_t App::loop(uint32_t now) {
   uint32_t lp = _gest.wakeIn(now);
   if (lp && (!wait || lp < wait)) wait = lp;
 #endif
-  uint32_t led = ledTick(now);
   if (led && (!wait || led < wait)) wait = led;
   if (_saver && (!wait || wait > 50)) wait = 50;
   // Nothing due: the screen is off, so a second is as good as any; lit, check on the next frame.
@@ -913,14 +918,17 @@ void App::flashLed() {
 }
 
 uint32_t App::ledTick(uint32_t now) {
-  if (!_led || !_ledOn) return 0;
+  if (!_led) return 0;
+  if (!_ledOn) return breathe(now);
   uint32_t t = now - _ledStart;
   int step = (int)(t / kLedStepMs);
   if (step >= kLedSteps) {
     _led->set(0, 0, 0);
     _ledOn = false;
     _ledStep = -1;
-    return 0;
+    _breathLv = 0;
+    _breathAt = now;
+    return breathe(now);
   }
   if (step != _ledStep) {
     _ledStep = step;
@@ -932,6 +940,37 @@ uint32_t App::ledTick(uint32_t now) {
     _led->set(c[0] * lv / 255, c[1] * lv / 255, c[2] * lv / 255);
   }
   return kLedStepMs - t % kLedStepMs;
+}
+
+// While messages wait, the light goes slowly up and down, screen on or off, if
+// new messages use the light at all. It stops when the unread count is 0.
+uint32_t App::breathe(uint32_t now) {
+  constexpr uint32_t kBreath = 2400, kRest = 1600, kRestDark = 3600;   // longer with the screen off: the backlight's power
+  if (_lightTest && (int32_t)(now - _lightTest) >= 0) _lightTest = 0;
+  const model::NotifyMode nm = _m.prefs().notify;
+  const bool on = _led->breathes() && (_lightTest || (_lastUnread && (nm == model::NotifyMode::Led || nm == model::NotifyMode::ScreenLed)));
+  if (on != _breathing) {
+    _breathing = on;
+    _breathAt = now;
+    if (!on) {
+      _led->hold(false);
+      _led->set(0, 0, 0);
+      _breathLv = 0;
+    }
+  }
+  if (!on) return 0;
+  _led->hold(!_asleep);
+  uint32_t t = now - _breathAt;
+  const uint32_t whole = kBreath + (_asleep ? kRestDark : kRest);
+  if (t >= whole) { _breathAt = now; t = 0; }
+  const uint32_t x = t >= kBreath ? 0 : t < kBreath / 2 ? t : kBreath - t;   // up, then down
+  const int top = _m.prefs().ledBrightness ? _m.prefs().ledBrightness : 128;
+  const int lv = (int)(x * x / 1000 * top / (kBreath / 2 * (kBreath / 2) / 1000));   // squared, as the eye sees it
+  if (lv != _breathLv) {
+    _breathLv = lv;
+    _led->set(0, (uint8_t)(lv * 90 / 255), (uint8_t)lv);
+  }
+  return t < kBreath ? 40 : whole - t;
 }
 
 void App::render() {
@@ -946,8 +985,7 @@ void App::render() {
   Rect r = content();
   if (_saver) {
     drawSaver();
-    _c.flush(_d, kThemes[_theme].pal, _forceFlush);
-    _forceFlush = false;
+    flush();
     return;
   }
   if (!s->fullscreen()) drawHeader();
@@ -957,7 +995,22 @@ void App::render() {
   if (!s->fullscreen()) drawFooter();
   if (showBar()) drawShortcutBar();
   if (_pairing && !_pairingHidden) drawPairing();
-  _c.flush(_d, kThemes[_theme].pal, _forceFlush);
+  flush();
+}
+
+// The frame to the panel. With the backlight held at full for the light, the
+// colours go down instead, to look about as bright as the level set.
+void App::flush() {
+  const uint16_t* pal = kThemes[_theme].pal;
+  uint16_t dim[16];
+  if (_shade < 255) {
+    const float k = powf(_shade / 255.0f, 1 / 2.2f);
+    for (int i = 0; i < 16; i++)
+      dim[i] = (uint16_t)((int)((pal[i] >> 11) * k + .5f) << 11 | (int)((pal[i] >> 5 & 63) * k + .5f) << 5 |
+                          (int)((pal[i] & 31) * k + .5f));
+    pal = dim;
+  }
+  _c.flush(_d, pal, _forceFlush);
   _forceFlush = false;
 }
 
