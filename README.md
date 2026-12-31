@@ -1,3 +1,15 @@
+# MeshMash, with a port to the original M5Stack Cardputer
+
+> This is a fork of [omwah/meshmash](https://github.com/omwah/meshmash) by
+> James McDuffie. It adds a build for the **original Cardputer** (StampS3, no
+> LoRa radio), which becomes the keyboard, screen and voice of a MeshCore node
+> elsewhere, over Bluetooth or Wi-Fi.
+>
+> **[What changed, how to build and flash it, keys and limits](docs/CARDPUTER-ORIGINAL.md)**
+>
+> If you have a Cardputer ADV or a T-Deck Plus, use upstream. Everything below
+> is upstream's own README.
+
 # MeshMash
 
 **Stop tapping, start mashing.**

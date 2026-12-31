@@ -1,0 +1,153 @@
+# The original Cardputer port
+
+MeshMash runs on the Cardputer ADV and the T-Deck Plus, which have a LoRa
+radio. The original M5Stack Cardputer (StampS3: ESP32-S3FN8, 8 MB flash, no
+PSRAM) has none, so this port uses only MeshMash's remote node mode: the
+Cardputer talks to a MeshCore companion node over Bluetooth or Wi-Fi, as the
+phone app does, and the node does the radio work.
+
+It started from upstream commit `0bf44c9` (1.3.0). MeshCore is the same pinned
+submodule with the same patches.
+
+Captured from the simulator; names and networks are example data.
+
+| Screensaver | Alerts per channel |
+|---|---|
+| ![A drifting clock with the date and unread count](screenshots/original-screensaver.png) | ![A channel's settings with Notify me set to mentions](screenshots/original-notify.png) |
+| **Wi-Fi** | **Shortcuts** |
+| ![Choosing a Wi-Fi network](screenshots/original-wifi.png) | ![The list of keys](screenshots/original-shortcuts.png) |
+
+## What was added
+
+**The board** (`boards/cardputer/`, `env:cardputer`)
+
+- Keyboard: the 74HC138 matrix, scanned and debounced directly. G0 locks and
+  unlocks.
+- Display, status LED, battery reading, SD card, I2S speaker, PDM microphone.
+- Remote node mode is forced on. Menu rows for hardware it lacks (GPS, a phone
+  link of its own) are hidden.
+- History lives on the SD card when there is one, plus a plain text log,
+  `/meshmash/messages-YYYY-MM.txt`.
+
+**Features in the shared UI**
+
+- Spoken alerts: who a message is from, or the whole message, with callsigns
+  spelled out and links and emoji left out. `s` on a picked message reads it
+  out. A contact can have a name you record yourself.
+- Volume in five steps, mute from any screen, and one quiet beep after a sync
+  instead of one for every message.
+- Screensaver: a clock that drifts around with the date and unread count, in
+  place of a dark screen. How soon it starts, and whether the screen then goes
+  off, are settings.
+- Notify me, per channel: all, mentions or none.
+- Mark all as read, and a Shortcuts page.
+- The clock is set as soon as the node connects, not after a long contact list.
+
+**Wi-Fi** (`src/app/remote/stream_framer.h`, `boards/common/esp32/lan_link.*`)
+
+- Companion protocol over TCP port 5000, for nodes with MeshCore's
+  `companion_radio_wifi` firmware.
+- The same node reached both ways keeps one history.
+
+**Tweaks for a board without PSRAM**
+
+- The speech engine reads its data from flash, uses smaller buffers and gives
+  all of its memory back after each message. It needs about 60 KB while
+  speaking. Without that much free, you hear only the chime.
+- Bluetooth and Wi-Fi aren't both started unless you're choosing a node.
+  Switching from Bluetooth to Wi-Fi restarts the Cardputer once.
+- `scanf` is not stubbed out in this build, as it is in the others: the speech
+  engine needs it.
+
+## Keys
+
+Menu > Shortcuts, or Ctrl+H, lists them on the device.
+
+| Key | Does |
+|---|---|
+| opt | menu |
+| `;` `.` `,` `/` | up, down, left, right |
+| `` ` `` (Esc) | back; hold for Chats |
+| tab | settings of the selected chat or channel |
+| Ctrl+R | mark all as read |
+| Ctrl+M | mute, unmute |
+| Ctrl + `;` or `.` | volume up, down |
+| Ctrl+H | the list of keys |
+| G0 | lock, unlock |
+| `/` in a chat | pick a message, then `r` reply, `t` thread, `s` read it out, ok details |
+
+A mention is `@[Node name]`, as the MeshCore apps write it, or a typed `@name`.
+
+## Build
+
+Upstream's setup applies (`pixi`, or PlatformIO with the submodule checked out:
+`git clone --recurse-submodules`).
+
+```
+pio run -e cardputer            # with the voice
+pio run -e cardputer_novoice    # without it
+pio run -e simnet_cardputer     # the simulator, built as this board
+python scripts/simnet_tests.py --cardputer
+pio test -e test
+```
+
+## Flash
+
+`pio run -e cardputer -t upload`, or with esptool from
+`.pio/build/cardputer/`:
+
+```
+esptool --chip esp32s3 --port COM5 write_flash 0x10000 firmware.bin
+```
+
+That updates an existing install and keeps its settings and pairings. The first
+time, use `-t upload`, or a release's `-full.bin` at `0x0`. If the port doesn't
+appear, hold G0 while you plug the cable in.
+
+## Connect it
+
+- **Bluetooth:** Menu > Remote node > Find nodes nearby, then the PIN on the
+  node's screen (or 123456 if it has none). A node takes one Bluetooth
+  connection at a time, so disconnect your phone first.
+- **Wi-Fi:** Menu > Remote node > Connect over Wi-Fi: your network, its
+  password, the node's address. 2.4 GHz only. The password is stored
+  unencrypted in the Cardputer's flash, never on the SD card.
+
+Set your time zone in Settings.
+
+## Test commands
+
+The firmware answers commands on its USB port, for trying things without
+waiting for a message. Pretend messages are never stored or sent.
+
+- `tools/cardputer-test.html`: buttons, a checklist and a report. Open it in
+  Chrome or Edge on a computer.
+- `tools/cardputer_term.py`: the same from a terminal (needs `pyserial`). Send
+  `?` for the list.
+
+## Tested
+
+On an original Cardputer, over Bluetooth, with a node holding 350 contacts:
+starting up, keyboard, display, SD card, pairing and reconnecting, sync, the
+clock, battery reading, beep and speech.
+
+Only in the simulator and unit tests so far: Wi-Fi, per channel alerts, the
+screensaver, mark all as read, the Shortcuts page, volume steps, recorded names
+and the text log.
+
+## Limits
+
+- The first 16 channels of the node are shown.
+- With 350 contacts loaded, about 20 KB of memory is left while it speaks.
+- The infrared LED and the Grove port aren't used.
+- The phone app and the Cardputer can't use one node over Wi-Fi together:
+  the node serves whichever connected last.
+
+## Licence
+
+The added code is MIT, like MeshMash, except the speech engine in
+`lib/espeak-ng`, which is GPL-3.0-or-later. Firmware from `env:cardputer`
+contains it, so that firmware as a whole is under the GPL. It also links
+Espressif's Wi-Fi and Bluetooth libraries, which come only as binaries, and
+the GPL may not allow passing on the two combined. Build the voice version for
+yourself. Published images are `env:cardputer_novoice`, which has no GPL code.

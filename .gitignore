@@ -24,6 +24,7 @@
 !.pixi/config.toml
 
 __pycache__/
+cardputer_log.txt
 *.swp
 *~
 .DS_Store

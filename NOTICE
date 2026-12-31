@@ -49,3 +49,19 @@ This project includes or derives from the following third-party work:
 
 * MeshCore (MIT), used unmodified as a git submodule in external/MeshCore with
   local patches in patches/meshcore/.
+
+Added in the original Cardputer port (see docs/CARDPUTER-ORIGINAL.md):
+
+* espeak-ng 1.52 (GPL-3.0-or-later, lib/espeak-ng/COPYING; parts under
+  Apache-2.0, BSD-2-Clause and the Unicode licence, texts beside it), by way
+  of github.com/pschatzmann/arduino-espeak-ng. Modified December 2026: cut
+  down to English from data in flash, with smaller buffers that are given back
+  after each message; src/say.*, src/espk_port.* and src/espk_data.c are new,
+  and changes to the engine's own files are marked "MeshMash". Only
+  env:cardputer contains it. That firmware as a whole is covered by
+  GPL-3.0-or-later; env:cardputer_novoice and every other build leave it out
+  and are not.
+
+* Keyboard matrix layout, pin assignments and display offsets follow
+  M5Stack's M5Cardputer library (MIT, Copyright (c) 2025 M5Stack). Its
+  key-mapping function is quoted in test/test_matrix/test_main.cpp.
