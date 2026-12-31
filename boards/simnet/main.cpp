@@ -66,6 +66,21 @@ class SimSound : public hal::Sound {
 public:
   void play(const hal::Tone*, int) override { played++; }
   int played = 0;
+  // Speech, as text: what a voice would have been given last.
+#ifdef MC_REMOTE_ONLY
+  bool canSpeak() const override { return true; }
+  bool canRecord() override { return true; }
+#endif
+  void say(const char* before, const char* clip, const char* name, const char* after) override {
+    said = before;
+    if (before[0] && name[0]) said += " ";
+    said += name;
+    said += after;
+    lastClip = clip;
+    speeches++;
+  }
+  std::string said, lastClip;
+  int speeches = 0;
 };
 SimSound g_sound;
 
@@ -261,7 +276,14 @@ public:
       model::Prefs p = _ui.prefs();
       if (!strcmp(what, "pingbot")) p.pingBot = !strcmp(val, "on");
       else if (!strcmp(what, "pin")) p.blePinRandom = !strcmp(val, "random");   // pref pin random|fixed
+      else if (!strcmp(what, "identity")) p.backupIdentity = !strcmp(val, "on");   // pref identity on|off: in backups
+      else if (!strcmp(what, "saver")) {   // pref saver off|<minutes to the screen going off, 0 never>
+        p.screensaver = strcmp(val, "off");
+        p.saverOffMin = (uint8_t)atoi(val);
+        if (!p.screensaver) p.screenTimeoutS = 60;
+      }
       else if (!strcmp(what, "lock")) p.lockOnTimeout = !strcmp(val, "on");   // pref lock on|off
+      else if (!strcmp(what, "speak")) p.speak = !strcmp(val, "all") ? model::SpeakMode::All : !strcmp(val, "who") ? model::SpeakMode::Who : model::SpeakMode::Off;
       else if (!strcmp(what, "notify")) {   // pref notify led|screen|dark|both
         static const char* const modes[] = {"led", "screen", "dark", "both"};
         int m = 0;
@@ -422,6 +444,27 @@ private:
       if (fl < wl || strcmp(full + fl - wl, want)) snprintf(err, n, "last message is '%s'", full);
       return true;
     }
+    if (!strcmp(what, "spoken")) {   // expect spoken <text>: the last thing said aloud, exactly
+      const char* want = arg + strlen("spoken");
+      while (*want == ' ') want++;
+      std::string g = g_sound.said;
+      while (!g.empty() && g.back() == ' ') g.pop_back();
+      if (g != want) snprintf(err, n, "said '%s'", g.c_str());
+      return true;
+    }
+    if (!strcmp(what, "file")) {   // expect file <path on the card> <text>: some line of it ends with the text
+      int used = 0;
+      char path[64] = {};
+      sscanf(arg, "%*15s %63s %n", path, &used);
+      File f = _plat.sdFs.open(path, "r");
+      std::string all;
+      uint8_t b[256];
+      int k;
+      while (f && (k = (int)f.read(b, sizeof b)) > 0) all.append((char*)b, k);
+      if (f) f.close();
+      if (all.find(std::string(arg + used) + "\r\n") == std::string::npos) snprintf(err, n, "%s has: %s", path, all.c_str());
+      return true;
+    }
     if (!strcmp(what, "dms")) {   // expect dms <node> <n>: direct messages the node has got
       long want = -1;
       sscanf(arg, "%*15s %*15s %ld", &want);
@@ -442,6 +485,9 @@ private:
     else if (!strcmp(what, "channels")) got = _ui.channelCount();
     else if (!strcmp(what, "linked")) got = _ui.bleConnected();   // remote mode: link up (1) or not (0)
     else if (!strcmp(what, "sounds")) got = g_sound.played;
+    else if (!strcmp(what, "saver")) got = _app && _app->screensaving();
+    else if (!strcmp(what, "muted")) got = !_ui.prefs().sound;
+    else if (!strcmp(what, "speeches")) got = g_sound.speeches;
     else if (!strcmp(what, "leds")) got = g_led.bursts;   // LED bursts since the start
     else if (!strcmp(what, "chanunread")) {   // expect chanunread <slot> <n>: one channel's own count
       long slot = atol(val), want2 = -1;

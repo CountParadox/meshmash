@@ -45,6 +45,12 @@ struct UiPrefs {
   uint8_t cpuSpeed;              // 0: the board's own speed (also files from before), 1: balanced, 2: battery saver
   uint8_t diagPages;             // bit per Diagnostics page shown (app/diag_pages.h)
   uint8_t diagSet;               // 1: diagPages has been decided (a file without it predates the choice)
+  uint8_t speak;                 // model::SpeakMode + 1; 0: the default (who)
+  uint8_t volume;                // 1-5; 0: the default (3)
+  uint8_t saver;                 // 1: off, 2: on; 0: not decided (a file without it predates the choice)
+  uint8_t saverOffMin;           // minutes of it before the screen goes off, 0: never
+  uint8_t textLogOff;            // 1: no text log on the SD card
+  uint16_t mentionChannels;      // bit per channel slot not in mutedChannels: alert only for mentions
 };
 
 // The mode the device boots in, from the UI prefs on flash (before any
@@ -77,6 +83,7 @@ public:
   int messageCount(model::ThreadId t) const override;
   bool message(model::ThreadId t, int i, model::Message& out) const override;
   void markRead(model::ThreadId t) override;
+  void markAllRead() override;
   bool unreadSince(model::ThreadId t, uint32_t& readSeq) const override;
   bool lastMessage(model::ThreadId t, char* out, int n) const override;
   bool threadHidden(model::ThreadId t) const override;
@@ -200,6 +207,8 @@ protected:
   // Store a received message (and keep unread counts right for muted channels).
   void storeDirect(const uint8_t* key, const model::Message& m);
   void storeChannel(uint8_t slot, const model::Message& m);
+  // One line per message in /meshmash/messages-YYYY-MM.txt on the card, if set.
+  void logText(const ThreadKey& k, const model::Message& m);
   // Outgoing: append to the open conversation (going back to its newest part).
   uint32_t appendOutgoing(const ThreadKey& k, model::Message& m);
   Pending* newPending();
@@ -236,10 +245,19 @@ protected:
   void storageTick(uint32_t ms); // SD card changes, automatic backup
   void startBootGps() { _bootGpsPending = _ui.gpsTimeSyncAtBoot; }
   void gpsTick(uint32_t ms);
-  bool uiMuted(int slot) const { return (_ui.mutedChannels >> slot) & 1; }
-  void setUiMuted(int slot, bool muted);
+  model::Notify uiNotify(int slot) const {
+    return (_ui.mutedChannels >> slot) & 1 ? model::Notify::None
+           : (_ui.mentionChannels >> slot) & 1 ? model::Notify::Mentions : model::Notify::All;
+  }
+  void setUiNotify(int slot, model::Notify n);
+  // Unread quietly: nothing there that should alert.
+  bool uiMuted(int slot) const {
+    model::Notify n = uiNotify(slot);
+    return n == model::Notify::None || (n == model::Notify::Mentions && !(slot < 16 && _mentions[slot]));
+  }
 
   Platform& _plat;
+  uint8_t _mentions[16] = {};      // unread messages naming us, per slot (since the restart)
   fs::FS* _fs = nullptr;
   uint32_t _rev = 1;
   mutable MessageStore _msgs;

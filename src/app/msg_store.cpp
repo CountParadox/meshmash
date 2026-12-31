@@ -877,6 +877,19 @@ void MessageStore::markRead(const ThreadKey& k) {
   }
 }
 
+bool MessageStore::markAllRead() {
+  bool any = false;
+  for (int i = 0; i < _nThreads; i++) {
+    ThreadInfo& t = _threads[i];
+    if (!t.unread && t.readSeq == t.lastSeq) continue;
+    t.unread = 0;
+    t.readSeq = t.lastSeq;
+    any = true;
+  }
+  if (any) saveRead();   // once, however many
+  return any;
+}
+
 void MessageStore::forget(const ThreadKey& k) {
   for (int i = 0; i < _nThreads; i++)
     if (_threads[i].key == k) {

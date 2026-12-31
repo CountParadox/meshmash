@@ -6,7 +6,7 @@ as Erin advert
 wait 3000
 phone on
 key menu
-key down 3
+key down 4
 key enter
 wait 2000
 hold esc 900

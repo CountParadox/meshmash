@@ -407,6 +407,10 @@ public:
     static const Hint draft[] = {{"i", "edit draft"}, {"ZZ", "send"}, {"ZQ", "delete draft"}, {"q", "back"}, {nullptr, nullptr}};
     static const Hint pick[] = {{"^v", "move"}, {"ent", "details"}, {"r", "reply"}, {"t", "thread"}, {"esc", "done"}, {nullptr, nullptr}};
     static const Hint pickDm[] = {{"^v", "move"}, {"ent", "details"}, {"esc", "done"}, {nullptr, nullptr}};
+    // With a voice: s reads the message out.
+    static const Hint pickSay[] = {{"^v", "move"}, {"ent", "info"}, {"r", "reply"}, {"t", "thread"}, {"s", "say"}, {nullptr, nullptr}};
+    static const Hint pickDmSay[] = {{"^v", "move"}, {"ent", "details"}, {"s", "say it"}, {"esc", "done"}, {nullptr, nullptr}};
+    if (_sel && !_composing && a.canSpeak()) return _selAuthor ? pickSay : pickDmSay;
     if (_sel && !_composing) return _selAuthor ? pick : pickDm;
     if (!_composing && a.vimActive()) return _draft[0] ? draft : vim;
     static const Hint comp[] = {{"ent", "send"}, {"tab", "name"}, {"esc", "stop"}, {"fn+,/", "cursor"}, {nullptr, nullptr}};
@@ -550,6 +554,7 @@ private:
     if (m.sender[0] && k.code == 'r' && k.isChar()) { reply(a, m); return true; }
     if (m.sender[0] && k.code == 't' && k.isChar()) { openThreadFor(a, m.seq); return true; }
     if (!m.sender[0] && k.isChar() && (k.code == 'r' || k.code == 't')) return true;   // nobody to reply to
+    if (k.code == 's' && k.isChar() && a.canSpeak()) { a.speakMessage(id, m); return true; }
     if (k.code == K_TAB || k.code == K_PGUP || k.code == K_PGDN || k.code == K_HALF_UP || k.code == K_HALF_DN) return false;
     _sel = false;   // anything else: back to reading and writing
     return false;
@@ -814,6 +819,7 @@ public:
   void onKey(App& a, const Key& k) override {
     switch (k.code) {
       case K_ESC: a.pop(); return;
+      case 's': if (k.isChar() && a.canSpeak()) a.speakMessage(id, m); return;
       case 't':
         if (!k.isChar() || !m.sender[0]) return;
         if (fromThread) a.pop();   // the thread is right behind

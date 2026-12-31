@@ -1,0 +1,46 @@
+# The original Cardputer's screensaver: a clock instead of a dark screen, with
+# the unread count; any key ends it and does nothing else.
+# remote-only
+# voice
+node Ivy 7
+as Ivy advert
+wait 3000
+key menu
+key down 4
+key enter
+wait 2000
+hold esc 900
+expect saver 0
+wait 290000
+expect saver 0
+wait 12000
+expect saver 1
+expect screen on
+shot saver-clock
+as Ivy dm Cardputer one
+wait 3000
+as Ivy dm Cardputer two
+wait 3000
+expect saver 1
+expect unread 2
+shot saver-unread
+wait 60000
+shot saver-moved
+# Enter would open the chat: it only ends the saver
+key enter
+wait 200
+expect saver 0
+expect unread 2
+key enter
+wait 500
+expect unread 0
+hold esc 900
+# With a limit set, the screen goes off after it
+pref saver 5
+wait 302000
+expect saver 1
+wait 290000
+expect screen on
+wait 20000
+expect screen off
+expect saver 0

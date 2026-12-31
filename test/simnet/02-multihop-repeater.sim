@@ -10,7 +10,7 @@ wait 6000
 expect contacts 2
 # Flood our advert so Carol learns about us through the repeater.
 key menu
-key down 4
+key down 5
 key enter
 wait 6000
 hold esc 900

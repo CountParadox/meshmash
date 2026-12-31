@@ -277,7 +277,7 @@ private:
       const model::Prefs& pr = a.m().prefs();
       bool remote = a.m().mode() == model::Mode::Remote;
       if (!a.m().bleAvailable()) line(n, C_DIM, "Bluetooth   n/a");
-      else if (remote) line(n, C_ACCENT, "Bluetooth   node link");
+      else if (remote) line(n, C_ACCENT, a.m().link().lan ? "Wi-Fi       node link" : "Bluetooth   node link");
       else if (!pr.bleEnabled) line(n, C_DIM, "Bluetooth   off");
       else line(n, a.m().bleConnected() ? C_OK : C_ACCENT, "Bluetooth   %s", a.m().bleConnected() ? "connected" : "on");
       model::Gps g = a.m().gps();

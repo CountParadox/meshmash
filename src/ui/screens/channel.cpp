@@ -98,7 +98,10 @@ protected:
     findChannel(a, chIdx, ch);
     switch (i) {
       case CH_OPEN: it.label = "Open chat"; break;
-      case CH_MUTE: it.label = "Muted"; it.choice = true; snprintf(it.value, sizeof it.value, ch.muted ? "yes" : "no"); it.valueCol = ch.muted ? C_WARN : C_DIM; break;
+      case CH_MUTE: it.label = "Notify me"; it.choice = true;
+        snprintf(it.value, sizeof it.value, "%s", ch.notify == model::Notify::None ? "none" : ch.notify == model::Notify::Mentions ? "mentions" : "all");
+        it.valueCol = ch.notify == model::Notify::All ? C_DIM : C_WARN;
+        break;
       case CH_KEY: it.label = "Show key"; break;
       case CH_CLEAR: it.label = "Clear history"; break;
       case CH_SHOW: {
@@ -146,11 +149,12 @@ protected:
     }
   }
 
-  void adjust(App& a, int i, int) override {
+  void adjust(App& a, int i, int dir) override {
     if (i == CH_SHOW) {
       model::ThreadId t{model::ThreadKind::Channel, (uint16_t)chIdx};
       bool hide = !a.m().threadHidden(t);
       a.m().setThreadHidden(t, hide);
+      a.unreadSettled();
       model::Channel ch;
       bool muted = findChannel(a, chIdx, ch) >= 0 && ch.muted;
       a.toast(!hide ? "Back in Chats" : muted ? "Off Chats: open it from Channels" : "Off Chats until a new post");
@@ -159,7 +163,12 @@ protected:
     if (i != CH_MUTE) return;
     model::Channel ch;
     int li = findChannel(a, chIdx, ch);
-    if (li >= 0) a.m().setMuted(li, !ch.muted);
+    if (li < 0) return;
+    int n = ((int)ch.notify + (dir < 0 ? 2 : 1)) % 3;   // all, mentions, none
+    a.m().setNotify(li, (model::Notify)n);
+    a.unreadSettled();
+    static const char* const kSay[] = {"Every message alerts", "Only messages naming you alert", "No alerts from this channel"};
+    a.toast(kSay[n]);
   }
 
 private:

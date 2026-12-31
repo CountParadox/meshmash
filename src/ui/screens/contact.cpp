@@ -2,6 +2,7 @@
 #include "ui/screens/screens.h"
 #include "ui/widgets.h"
 #include "ui/icons.h"
+#include "ui/speech.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -20,7 +21,7 @@ void fmtPos(char* out, size_t n, int32_t lat, int32_t lon) {
 
 // ------------------------------------------------------------- contact
 
-enum CItem { CI_MESSAGE, CI_ADMIN, CI_DETAILS, CI_FAV, CI_TBATT, CI_TLOC, CI_TENV, CI_PATH, CI_TRACE, CI_PING, CI_FORGETPW, CI_SHOW, CI_CLEAR, CI_REMOVE, CI_N };
+enum CItem { CI_MESSAGE, CI_ADMIN, CI_DETAILS, CI_FAV, CI_TBATT, CI_TLOC, CI_TENV, CI_PATH, CI_TRACE, CI_PING, CI_VOICE, CI_FORGETPW, CI_SHOW, CI_CLEAR, CI_REMOVE, CI_N };
 
 class ContactScreen : public MenuScreen {
 public:
@@ -32,7 +33,28 @@ public:
     return "Contact";
   }
 
+  void onEnter(App& a) override {
+    MenuScreen::onEnter(a);
+    checkClip(a);
+  }
+
   bool tick(App& a, uint32_t) override {
+    // A name being recorded: say how it went.
+    if (_recording && a.sound()->recState() != hal::Sound::Rec::Recording) {
+      _recording = false;
+      switch (a.sound()->recState()) {
+        case hal::Sound::Rec::Saved: {
+          a.toast("Saved. This is how it sounds", C_OK);
+          model::Contact c;
+          if (a.m().contact(idx, c)) { clipId(c, _clip); a.sound()->say("Message from", _clip, "", ""); }
+          break;
+        }
+        case hal::Sound::Rec::Quiet: a.toast("Heard nothing: try closer to the mic", C_WARN); break;
+        default: a.toast("Could not record: is there an SD card?", C_ERR); break;
+      }
+      checkClip(a);
+      return true;
+    }
     model::Req s = a.m().requestState();
     if (s != _lastReq) {
       bool finished = _lastReq == model::Req::Busy;
@@ -140,6 +162,13 @@ protected:
       case CI_PATH: it.label = "Reset path"; it.enabled = ct.hops >= 0; break;
       case CI_TRACE: it.label = "Trace route"; break;
       case CI_PING: it.label = "Ping"; break;
+      case CI_VOICE:
+        // Spoken alerts say a contact's name in your voice once it is recorded.
+        it.label = "Record voice name";
+        it.enabled = a.canSpeak();
+        snprintf(it.value, sizeof it.value, "%s", !it.enabled ? "n/a" : _recording ? "say it now" : _hasClip ? "recorded" : "none");
+        it.valueCol = _recording ? C_WARN : _hasClip ? C_OK : C_DIM;
+        break;
       case CI_FORGETPW: it.label = "Forget saved password"; it.enabled = a.m().hasSavedPassword(idx); break;
       case CI_SHOW: {
         bool talks = ct.type != model::NodeType::Repeater && ct.type != model::NodeType::Sensor;
@@ -184,6 +213,14 @@ protected:
         else if (a.m().requestState() == model::Req::Busy) a.toast("Busy: another request is running", C_WARN);
         else a.toast(a.m().requestText()[0] ? a.m().requestText() : "Could not send", C_WARN);
         break;
+      case CI_VOICE:
+        if (!a.canSpeak()) break;
+        if (_hasClip) {
+          a.confirm("Delete the recorded name? The voice reads it from the text again.", [](App& app, int) { s_dropClip(app); });
+          break;
+        }
+        startClip(a);
+        break;
       case CI_FORGETPW:
         a.m().forgetPassword(idx);
         a.toast("Password forgotten");
@@ -218,6 +255,22 @@ protected:
   }
 
 private:
+  static void s_dropClip(App& a);
+  void checkClip(App& a) {
+    model::Contact c;
+    _hasClip = a.canSpeak() && a.m().contact(idx, c) && (clipId(c, _clip), a.sound()->hasClip(_clip));
+  }
+  void startClip(App& a) {
+    model::Contact c;
+    if (!a.m().contact(idx, c)) return;
+    clipId(c, _clip);
+    if (!a.sound()->canRecord()) a.toast("Voice names need an SD card", C_WARN);
+    else if (a.sound()->record(_clip)) { _recording = true; a.toast("After the beep, say the name", C_ACCENT); }
+    else a.toast("Speaker busy: try again", C_WARN);
+  }
+
+  char _clip[16] = {};
+  bool _hasClip = false, _recording = false;
   char _title[model::NAME_LEN];
   bool _waiting = false;
   int _pending = -1;
@@ -225,6 +278,12 @@ private:
 };
 
 ContactScreen s_contact;
+
+void ContactScreen::s_dropClip(App& a) {
+  a.sound()->dropClip(s_contact._clip);
+  s_contact.checkClip(a);
+  a.toast("Recording deleted");
+}
 
 // ------------------------------------------------------------- admin
 

@@ -5,6 +5,7 @@ node Gus 7
 as Gus advert
 wait 3000
 key menu
+key down
 key enter
 key enter
 type backuptest

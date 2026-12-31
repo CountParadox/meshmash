@@ -4,7 +4,7 @@ node Erin 6
 as Erin advert
 wait 3000
 key menu
-key down 3
+key down 4
 key enter
 wait 2000
 unlink Cardputer Erin

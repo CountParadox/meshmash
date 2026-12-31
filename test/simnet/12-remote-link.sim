@@ -8,7 +8,7 @@ expect linked 1
 expect contacts 1
 # Advertise (through the node), so Bob can message us.
 key menu
-key down 3
+key down 4
 key enter
 wait 2000
 hold esc 900

@@ -7,4 +7,5 @@ wait 1500
 expect lastmsg Posted from the phone
 expect unread 0
 key menu
+key down
 key enter

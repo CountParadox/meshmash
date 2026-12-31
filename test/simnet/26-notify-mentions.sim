@@ -1,0 +1,68 @@
+# A channel's notifications: all, only messages that name us, none.
+# remote-only
+node Kim 7
+as Kim advert
+wait 3000
+as Kim chan 0 first post
+wait 3000
+expect sounds 1
+expect unread 1
+# Channels tab, the channel, Notify me: mentions. What is there already waits quietly now.
+key right 3
+key tab
+key down
+key enter
+shot notify-mentions
+hold esc 900
+expect unread 0
+as Kim chan 0 just talking
+wait 4000
+expect sounds 1
+expect unread 0
+expect chanunread 0 2
+shot notify-quiet
+as Kim chan 0 @[Cardputer] are you there?
+wait 4000
+expect sounds 2
+expect unread 1
+expect chanunread 0 3
+shot notify-named
+as Kim chan 0 and more talk
+wait 4000
+expect sounds 2
+expect unread 1
+# Read: nothing waits, and the next plain one is quiet again.
+key right 3
+key enter
+wait 500
+expect unread 0
+hold esc 900
+as Kim chan 0 plain again
+wait 4000
+expect sounds 2
+expect unread 0
+# None: not even by name.
+key right 3
+key tab
+key down
+key enter
+shot notify-none
+hold esc 900
+as Kim chan 0 @[Cardputer] hello?
+wait 4000
+expect sounds 2
+expect unread 0
+# Still none after a restart; back to all.
+reboot
+wait 3000
+as Kim chan 0 @[Cardputer] hello again?
+wait 4000
+expect unread 0
+key right 3
+key tab
+key down
+key enter
+hold esc 900
+as Kim chan 0 now this one
+wait 4000
+expect sounds 3

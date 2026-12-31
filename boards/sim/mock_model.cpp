@@ -95,6 +95,7 @@ MockModel::MockModel() {
     snprintf(ch.name, sizeof ch.name, "%s", c[0]);
     ch.hashtag = c[1][0] == '#';
     ch.muted = _nChannels == 2;
+    ch.notify = ch.muted ? model::Notify::None : model::Notify::All;
     for (int b = 0; b < 16; b++) _keys[_nChannels][b] = (uint8_t)(b * 17 + _nChannels * 3);
     _nChannels++;
   }
@@ -281,6 +282,7 @@ bool MockModel::joinHashtag(const char* name) {
   snprintf(c.name, sizeof c.name, "%s", name);
   c.hashtag = true;
   c.muted = false;
+  c.notify = model::Notify::All;
   _nChannels++;
   _rev++;
   return true;
@@ -313,8 +315,8 @@ bool MockModel::removeChannel(int i) {
   return true;
 }
 
-void MockModel::setMuted(int i, bool muted) {
-  if (i >= 0 && i < _nChannels) { _channels[i].muted = muted; _rev++; }
+void MockModel::setNotify(int i, model::Notify n) {
+  if (i >= 0 && i < _nChannels) { _channels[i].notify = n; _channels[i].muted = n != model::Notify::All; _rev++; }
 }
 
 int MockModel::threadCount() const {
@@ -374,6 +376,7 @@ bool MockModel::thread(int i, Thread& out) const {
       if (_channels[c].idx == s.id.idx) {
         snprintf(out.title, sizeof out.title, "%s", _channels[c].name);
         out.muted = _channels[c].muted;
+        out.notify = _channels[c].notify;
       }
   } else if (s.id.idx < _nContacts) {
     snprintf(out.title, sizeof out.title, "%s", _contacts[s.id.idx].name);
@@ -452,6 +455,13 @@ bool MockModel::unreadSince(ThreadId t, uint32_t& readSeq) const {
   for (int j = 0; j < _nMsgs; j++)
     if (_msgs[j].t == t && i++ < n - unread) readSeq = _msgs[j].m.seq;
   return true;
+}
+
+void MockModel::markAllRead() {
+  for (int i = 0, n = threadCount(); i < n; i++) {
+    Thread t;
+    if (thread(i, t)) markRead(t.id);
+  }
 }
 
 void MockModel::markRead(ThreadId t) {

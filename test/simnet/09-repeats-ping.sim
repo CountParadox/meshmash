@@ -20,7 +20,7 @@ shot chan-heard-repeats
 hold esc 900
 # Advertise ourselves so Jo can answer, then ping Jo.
 key menu
-key down 3
+key down 4
 key enter
 wait 2000
 hold esc 900

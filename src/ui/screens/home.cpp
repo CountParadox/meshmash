@@ -243,7 +243,10 @@ private:
     if (t.unread)
       tx = drawBadge(a, Canvas::W - 5, line2 + (f->height - sm->height - 2) / 2, t.unread, alerting ? C_BADGE : C_DIM) - 2;
     int ix = rx - 10;
-    if (t.muted) { c.bitmap(ix, iy, icon::mute, 8, 8, C_DIM); ix -= 10; }
+    if (t.notify != model::Notify::All) {
+      c.bitmap(ix, iy, t.notify == model::Notify::None ? icon::mute : icon::at, 8, 8, C_DIM);
+      ix -= 10;
+    }
     if (t.favourite) { c.bitmap(ix, iy, icon::star, 8, 8, C_WARN); ix -= 10; }
     a.fitText(c, 17, y + 1, t.title, f, C_TEXT, ix - 19, sel);
     const char* preview = t.preview;
@@ -304,7 +307,10 @@ private:
     // Unread, also for muted channels (dimmed) and ones kept off Chats.
     uint16_t unread = a.m().unreadIn({model::ThreadKind::Channel, ch.idx});
     if (unread) x = drawBadge(a, x, y + (rowH - a.fSmall()->height - 2) / 2, unread, ch.muted ? C_DIM : C_BADGE) - 3;
-    if (ch.muted) { x -= 10; c.bitmap(x, iy, icon::mute, 8, 8, C_DIM); }
+    if (ch.notify != model::Notify::All) {
+      x -= 10;
+      c.bitmap(x, iy, ch.notify == model::Notify::None ? icon::mute : icon::at, 8, 8, C_DIM);
+    }
     a.fitText(c, 16, y + (rowH - a.fList()->height) / 2, ch.name, a.fList(), C_TEXT, x - 20, sel);
   }
 

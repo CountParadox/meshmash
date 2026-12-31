@@ -18,7 +18,11 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROG = os.path.join(ROOT, ".pio", "build", "simnet", "program")
+# --cardputer: the original Cardputer's build (env:simnet_cardputer): remote scenarios only.
+CARDPUTER = "--cardputer" in sys.argv
+if CARDPUTER:
+    sys.argv.remove("--cardputer")
+PROG = os.path.join(ROOT, ".pio", "build", "simnet_cardputer" if CARDPUTER else "simnet", "program")
 
 
 def main():
@@ -32,7 +36,11 @@ def main():
         with open(f) as fh:
             text = fh.read()
         name = os.path.splitext(os.path.basename(f))[0]
-        if "# remote-only" not in text:
+        if "# voice" in text and not CARDPUTER:
+            continue
+        if CARDPUTER and name == "15-remote-backup-history":
+            continue   # its history is on the card, which a wipe of the flash leaves alone
+        if "# remote-only" not in text and not CARDPUTER:
             runs.append((f, name, []))
         if "# both-modes" in text or "# remote-only" in text:
             runs.append((f, name + "@remote", ["--remote"]))
@@ -41,8 +49,19 @@ def main():
         out = os.path.join(run_dir, name)
         os.makedirs(out, exist_ok=True)
         env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0")
+        if CARDPUTER:
+            # Its menu has no GPS and Bluetooth rows, and node keys are backed up only when asked for.
+            with open(f) as fh:
+                text = fh.read()
+            f = os.path.join(out, "script.sim")
+            if name.startswith("13-"):
+                text = text.replace("key down 10\n", "key down 9\n").replace("\nkey menu", "\npref identity on\nkey menu", 1)
+            if "screen off" in text and "saver" not in text:   # written for a screen that goes dark
+                text = text.replace("\nwait", "\npref saver off\nwait", 1)
+            with open(f, "w") as fh:
+                fh.write(text)
         r = subprocess.run([PROG, "-s", f, "-o", out, "--data", os.path.join(out, "flash")] + extra,
-                           capture_output=True, text=True, env=env, cwd=ROOT)
+                           capture_output=True, text=True, errors="replace", env=env, cwd=ROOT)
         errs = [l for l in r.stderr.splitlines() if not l.startswith("DEBUG")]
         ok = r.returncode == 0
         failed += not ok

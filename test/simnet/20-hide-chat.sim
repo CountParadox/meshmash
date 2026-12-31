@@ -8,7 +8,7 @@ as Bob advert
 as Kim advert
 wait 3000
 key menu
-key down 3
+key down 4
 key enter
 wait 2000
 hold esc 900
@@ -49,7 +49,7 @@ expect sounds 4
 key right 3
 key tab
 key down
-key enter
+key left
 key down 20
 key enter
 expect threads 1

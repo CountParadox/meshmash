@@ -260,6 +260,7 @@ bool MeshAdapter::channel(int i, model::Channel& out) const {
   snprintf(out.name, sizeof out.name, "%s", d.name);
   out.hashtag = d.name[0] == '#';
   out.muted = uiMuted(s);
+  out.notify = uiNotify(s);
   return true;
 }
 
@@ -279,7 +280,7 @@ bool MeshAdapter::joinPrivate(const char* name, const uint8_t psk[16]) {
   memcpy(d.channel.secret, psk, 16);
   if (!_mesh->setChannel(s, d)) return false;
   _mesh->uiSaveChannels();
-  setUiMuted(s, false);
+  setUiNotify(s, model::Notify::All);
   configChanged();
   _rev++;
   return true;
@@ -328,10 +329,10 @@ bool MeshAdapter::removeChannel(int i) {
   return true;
 }
 
-void MeshAdapter::setMuted(int i, bool muted) {
+void MeshAdapter::setNotify(int i, model::Notify n) {
   int s = slotOf(_mesh, i);
   if (s < 0) return;
-  setUiMuted(s, muted);
+  setUiNotify(s, n);
   configChanged();
   _rev++;
 }

@@ -60,7 +60,7 @@ public:
   bool createPrivate(const char* name) override;
   bool channelKey(int i, uint8_t psk[16]) const override;
   bool removeChannel(int i) override;
-  void setMuted(int i, bool muted) override;
+  void setNotify(int i, model::Notify n) override;
 
   bool send(model::ThreadId t, const char* text) override;
 

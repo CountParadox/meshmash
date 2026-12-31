@@ -1,0 +1,48 @@
+# Mark all as read, from the menu and with Ctrl+R; the Shortcuts page.
+# both-modes
+node Ivy 7
+as Ivy advert
+wait 3000
+as Ivy chan 0 one
+wait 3000
+as Ivy chan 0 two
+wait 3000
+expect unread 2
+# Ctrl+R asks first; no leaves it
+key ctrl+r
+wait 100
+shot read-ask
+key n
+expect unread 2
+key ctrl+r
+key y
+wait 300
+expect unread 0
+expect chanunread 0 0
+as Ivy chan 0 three
+wait 3000
+expect unread 1
+# The menu's first row
+key menu
+shot read-menu
+key enter
+key y
+wait 300
+expect unread 0
+key ctrl+r
+wait 100
+shot read-nothing
+hold esc 900
+key ctrl+h
+wait 100
+shot keys-1
+key right
+wait 100
+shot keys-2
+key right
+wait 100
+shot keys-3
+key esc
+reboot
+wait 4000
+expect unread 0

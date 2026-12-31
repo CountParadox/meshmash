@@ -1,7 +1,9 @@
 #include "app/adapter_base.h"
+#include "app/mention.h"
 #include "app/radio_presets.h"
 #include "app/lock_pref.h"
 #include "app/diag_pages.h"
+#include "ui/tz.h"
 #include <Arduino.h>
 #include <helpers/AdvertDataHelpers.h>
 #include <stdarg.h>
@@ -89,7 +91,22 @@ void AdapterBase::loadUiPrefs(fs::FS& fs) {
     _ui.bleEnabled = 1;
     _ui.blePinRandom = 0;   // one PIN, random the first time and then kept (123456 is the first one anyone tries)
     _ui.presetIdx = 0;
+#ifdef MC_DEFAULT_TZ
+    _ui.timeZone = MC_DEFAULT_TZ;
+#endif
   }
+  if (!_ui.saver) {
+#ifdef MC_REMOTE_ONLY
+    _ui.saver = 2;
+    if (_ui.screenTimeoutS == 60) _ui.screenTimeoutS = 300;   // the old default: longer, with a clock to look at
+#else
+    _ui.saver = 1;
+#endif
+  }
+#ifdef MC_REMOTE_ONLY
+  if (fresh) _ui.autoBackup = _ui.backupIdentity = 0;   // the node's keys go to the card only when asked for
+  _ui.deviceMode = 1;   // no radio of its own: always another node's screen
+#endif
   // A new install locks when the screen times out; one from before the Cardputer's G0 keeps its any-key wake.
   settleLockPref(_ui.lockOff, _ui.lockSet, fresh, MC_HAS_TRACKBALL);
   settleDiagPages(_ui.diagPages, _ui.diagSet, fresh);
@@ -136,6 +153,11 @@ void AdapterBase::uiToPrefs() {
   p.touchScrollNatural = _ui.scrollNatural;
   p.ledBrightness = _ui.ledLevel ? _ui.ledLevel : 128;
   p.clock12 = _ui.clock12;
+  p.screensaver = _ui.saver == 2;
+  p.saverOffMin = _ui.saverOffMin;
+  p.speak = _ui.speak >= 1 && _ui.speak <= 3 ? (model::SpeakMode)(_ui.speak - 1) : model::SpeakMode::Who;
+  p.volume = _ui.volume >= 1 && _ui.volume <= 5 ? _ui.volume : 3;
+  p.textLog = !_ui.textLogOff;
   p.notify = _ui.notifyMode <= 3 ? (model::NotifyMode)_ui.notifyMode : model::NotifyMode::Led;
   p.cpuSpeed = _ui.cpuSpeed < MC_CPU_LEVELS ? _ui.cpuSpeed : 0;
   p.diagPages = diagPagesShown(_ui.diagPages);
@@ -166,14 +188,20 @@ void AdapterBase::prefsToUi(const model::Prefs& p) {
   _ui.scrollNatural = p.touchScrollNatural;
   _ui.ledLevel = p.ledBrightness;
   _ui.clock12 = p.clock12;
+  _ui.saver = p.screensaver ? 2 : 1;
+  _ui.saverOffMin = p.saverOffMin;
+  _ui.speak = (uint8_t)p.speak + 1;
+  _ui.volume = p.volume;
+  _ui.textLogOff = !p.textLog;
   _ui.cpuSpeed = p.cpuSpeed < MC_CPU_LEVELS ? p.cpuSpeed : 0;
   _ui.diagPages = p.diagPages & DIAG_ALL;
   _ui.diagSet = 1;
 }
 
-void AdapterBase::setUiMuted(int slot, bool muted) {
-  if (muted) _ui.mutedChannels |= (uint16_t)(1u << slot);
-  else _ui.mutedChannels &= (uint16_t)~(1u << slot);
+void AdapterBase::setUiNotify(int slot, model::Notify n) {
+  const uint16_t bit = (uint16_t)(1u << slot);
+  _ui.mutedChannels = n == model::Notify::None ? _ui.mutedChannels | bit : _ui.mutedChannels & ~bit;
+  _ui.mentionChannels = n == model::Notify::Mentions ? _ui.mentionChannels | bit : _ui.mentionChannels & ~bit;
   saveUiPrefs();
 }
 
@@ -298,6 +326,7 @@ bool AdapterBase::thread(int i, model::Thread& out) const {
       out.id = {model::ThreadKind::Channel, t->key.id[0]};
       snprintf(out.title, sizeof out.title, "%s", chName);
       out.muted = uiMuted(t->key.id[0]);
+      out.notify = uiNotify(t->key.id[0]);
     } else {
       ContactRef c;
       contactAt(ci, c);
@@ -414,10 +443,16 @@ void AdapterBase::markRead(model::ThreadId t) {
   ThreadKey k;
   if (!threadKeyFor(t, k)) return;
   const ThreadInfo* ti = _msgs.find(k);
+  if (k.kind == 1 && k.id[0] < 16) _mentions[k.id[0]] = 0;
   if (ti && ti->unread) {
     _msgs.markRead(k);
     _rev++;
   }
+}
+
+void AdapterBase::markAllRead() {
+  memset(_mentions, 0, sizeof _mentions);
+  if (_msgs.markAllRead()) _rev++;
 }
 
 uint16_t AdapterBase::unreadTotal() const {
@@ -427,7 +462,10 @@ uint16_t AdapterBase::unreadTotal() const {
     // Muted channels keep a count of their own (Channels tab), but don't
     // alert; neither do conversations kept off the chats list.
     if ((t->key.kind == 1 && uiMuted(t->key.id[0])) || _msgs.hidden(t->key)) continue;
-    n += t->unread;
+    // Of a channel that alerts for mentions, only those.
+    if (t->key.kind == 1 && uiNotify(t->key.id[0]) == model::Notify::Mentions)
+      n += _mentions[t->key.id[0]] < t->unread ? _mentions[t->key.id[0]] : t->unread;
+    else n += t->unread;
   }
   return n > 0xFFFF ? 0xFFFF : (uint16_t)n;
 }
@@ -436,16 +474,19 @@ void AdapterBase::storeDirect(const uint8_t* key, const model::Message& m) {
   ThreadKey k = ThreadKey::direct(key);
   _msgs.setHidden(k, false);   // a new message brings a hidden conversation back
   _msgs.append(k, m);
+  logText(k, m);
   if (_ui.backupMessages) configChanged();
   _rev++;
 }
 
 void AdapterBase::storeChannel(uint8_t slot, const model::Message& m) {
   ThreadKey k = ThreadKey::channel(slot);
+  if (slot < 16 && _mentions[slot] < 255 && mentions(m.text, _prefs.nodeName)) _mentions[slot]++;
   // An unmuted channel kept off the chats list comes back with a new post; a
   // muted one stays off, counting its posts unread quietly.
   if (!uiMuted(slot)) _msgs.setHidden(k, false);
   _msgs.append(k, m);
+  logText(k, m);
   if (_ui.backupMessages) configChanged();
   _rev++;
 }
@@ -456,7 +497,43 @@ uint32_t AdapterBase::appendOutgoing(const ThreadKey& k, model::Message& m) {
   // Sending from an older part of the conversation: go back to the newest
   // messages, so what is sent shows up.
   if (_hasOpen && _openKey == k && !_msgs.atNewest()) _msgs.open(_openKey);
+  logText(k, m);
   return _msgs.append(k, m);
+}
+
+void AdapterBase::logText(const ThreadKey& k, const model::Message& m) {
+#ifdef MC_REMOTE_ONLY
+  if (_ui.textLogOff) return;
+  fs::FS* sd = _plat.sd();
+  if (!sd) return;
+  char where[model::NAME_LEN + 4] = "?", path[40];
+  if (k.kind == 0) contactName(k.id, sizeof k.id, where, sizeof where);
+  else channelName(k.id[0], where, sizeof where);
+  char line[model::TEXT_LEN + 3 * model::NAME_LEN + 48];
+  int n = 0;
+  if (m.ts >= 1700000000u) {
+    uint32_t t = ui::toLocal(m.ts);
+    int y;
+    unsigned mo, d;
+    ui::civilFromDays((int32_t)(t / 86400), y, mo, d);
+    snprintf(path, sizeof path, "/meshmash/messages-%04d-%02u.txt", y, mo);
+    n = snprintf(line, sizeof line, "%04d-%02u-%02u %02u:%02u  ", y, mo, d, (unsigned)(t / 3600 % 24), (unsigned)(t / 60 % 60));
+  } else {
+    snprintf(path, sizeof path, "/meshmash/messages-undated.txt");   // no clock from the node yet
+  }
+  if (k.kind == 0) n += snprintf(line + n, sizeof line - n, m.outgoing ? "me to %s: " : "%s: ", where);
+  else n += snprintf(line + n, sizeof line - n, "[%s] %s: ", where, m.outgoing ? "me" : m.sender[0] ? m.sender : "?");
+  for (const char* c = m.text; *c && n < (int)sizeof line - 3; c++) line[n++] = *c == '\n' || *c == '\r' ? ' ' : *c;
+  line[n++] = '\r';
+  line[n++] = '\n';
+  sd->mkdir("/meshmash");
+  File f = sd->open(path, "a");
+  if (!f) return;
+  f.write((const uint8_t*)line, n);
+  f.close();
+#else
+  (void)k; (void)m;
+#endif
 }
 
 AdapterBase::Pending* AdapterBase::newPending() {

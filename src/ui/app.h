@@ -118,8 +118,22 @@ public:
   int depth() const { return _depth; }
   Screen* screenAt(int i) const { return _stack[i]; }
 
+  // The board's speaker (null: none), and what it can say.
+  hal::Sound* sound() { return _sound; }
+  bool canSpeak() const { return _sound && _sound->canSpeak(); }
+  // Read one message aloud: who wrote it (if known), then its text.
+  void speakMessage(model::ThreadId t, const model::Message& m);
+
   // Transient message over the footer.
   void toast(const char* text, uint8_t col = C_ACCENT);
+  // For testing by command: the screensaver now, the volume (1-5), and what a
+  // new message does (screen, light, chime, voice, as set), with nothing stored.
+  void testSaver(bool on) { if (on) startSaver(_now); else { endSaver(); _lastInput = _now; } }
+  bool saverOn() const { return _saver; }
+  void testVolume(uint8_t level);
+  void testMessage(const model::Thread& t, const char* text);
+  // The unread count changed by a setting, not by a message: no alert for it.
+  void unreadSettled() { _lastUnread = _m.unreadTotal(); }
   // Modal yes/no; `yes` runs with `arg` when confirmed.
   void confirm(const char* question, Action yes, int arg = 0);
   // Modal single-line text entry; `done` runs with the text in promptText().
@@ -132,6 +146,7 @@ public:
   // pauses, slides to show the end, pauses and starts again.
   int fitText(Canvas& c, int x, int y, const char* s, const mc_font_t* f, uint8_t fg, int maxw, bool scroll);
   bool asleep() const { return _asleep; }
+  bool screensaving() const { return _saver; }
   // Locked: the screen timed out on a board with an unlock button, and keys
   // and touch are ignored until it is pressed. The screen can still light for
   // a message or a pairing, and stays locked.
@@ -214,6 +229,11 @@ private:
   uint32_t _toastUntil = 0;
   uint32_t _lastInput = 0;
   uint16_t _lastUnread = 0;
+  unsigned _fresh = 0;           // new messages not announced yet
+  bool _freshQuiet = false;      // ...some of them from a node catching up
+  uint32_t _notifyAt = 0, _holdFrom = 0, _alertAt = 0;
+  bool _synced = false;          // remote mode: the node is connected and read
+  uint32_t _syncedAt = 0;
   hal::Led* _led = nullptr;
   hal::IdleHook* _idleHook = nullptr;
   bool _idleTold = false;        // what the hook was last told (the screen asleep)
@@ -231,10 +251,29 @@ private:
   bool _ledOn = false;           // a burst is playing
   int _ledStep = -1;             // the colour showing (-1: off)
   bool _asleep = false;
+  // The screensaver: a dimmed clock wandering about. Any key ends it and does nothing else.
+  bool _saver = false;
+  uint32_t _saverFrom = 0, _saverMoved = 0;
+  int _sx = 20, _sy = 20, _sdx = 1, _sdy = 1, _sw = 0, _sh = 0;
+  uint8_t _sCol = 0;
   bool _locked = false;
+  void announce(unsigned count);   // speak of new messages
+  void noteNew(unsigned count, uint32_t now);
+  void notifyHeld(uint32_t now);
+  // Chime: one by itself. More: others close behind it, spoken of but not chimed again. Soft: a
+  // node caught up, one quiet note.
+  enum class Alert : uint8_t { Chime, More, Soft };
+  void alert(uint32_t now, Alert how);
+  bool soundKey(const Key& k);
+  void setVolume();
   void unlock(uint32_t now);
   void lockNow();
   void goDark();
+  void startSaver(uint32_t now);
+  void notifyScreen(uint32_t now);
+  void endSaver();
+  void saverStep(uint32_t now);
+  void drawSaver();
   static constexpr uint32_t kNotifyLitMs = 6000;   // a message lights a dark screen this long
   // A new message (or a pairing that ended on a locked device) lit the dark screen: it goes
   // dark again at _litUntil without anyone touching it, and input stays as it was.
@@ -254,6 +293,8 @@ void drawBattery(Canvas& c, int x, int y, uint8_t pct, bool charging, uint8_t fg
 void drawScrollbar(Canvas& c, const Rect& r, int total, int first, int visible);
 // Unread-count pill ending at xRight; returns its left edge.
 int drawBadge(App& a, int xRight, int y, unsigned n, uint8_t col = C_BADGE);
+// ASCII text with each of the font's pixels `scale` pixels square.
+void drawTextScaled(Canvas& c, int x, int y, const char* s, const mc_font_t* f, int scale, uint8_t col);
 uint8_t typeColor(model::NodeType t);
 const uint8_t* typeIcon(model::NodeType t);
 void fmtAgo(char* out, size_t n, uint32_t now, uint32_t ts);    // "3m", "2h", "5d"

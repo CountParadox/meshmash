@@ -47,5 +47,7 @@ void openRemote(App& a);   // remote mode: the link to the node
 #endif
 // Scrollable text page (results, keys, help).
 void openText(App& a, const char* title, const char* body);
+void openShortcuts(App& a);             // every key that does something
+void askMarkAllRead(App& a);
 
 }}  // namespace ui::screens

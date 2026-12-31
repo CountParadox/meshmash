@@ -4,9 +4,11 @@
 #include "ui/keynames.h"
 #include "ui/widgets.h"
 #include "ui/screens/screens.h"
+#include "ui/speech.h"
 #include "ui/tz.h"
 #include <stdio.h>
 #include <string.h>
+#include <initializer_list>
 
 namespace ui {
 
@@ -179,6 +181,7 @@ void App::applyPrefs() {
   setClock12(p.clock12);
   _in.setLockout(p.inputLockoutMs);
   if (_idleHook) _idleHook->setSpeed(p.cpuSpeed);
+  setVolume();
   _d.setBacklight(p.brightness);
   _forceFlush = true;
   _dirty = true;
@@ -287,8 +290,139 @@ int App::fitText(Canvas& c, int x, int y, const char* s, const mc_font_t* f, uin
   return x + maxw;
 }
 
+// New messages: the light, the chime and the voice. One that comes by itself is announced at once.
+// What a node hands over as it connects (everything it kept while nobody listened) is not news one
+// by one: it makes one soft note at the end. Messages on each other's heels share an announcement.
+void App::noteNew(unsigned count, uint32_t now) {
+  _fresh += count;
+  bool catchingUp = _m.mode() == model::Mode::Remote && (!_synced || now - _syncedAt < 6000);
+  bool soon = _alertAt && now - _alertAt < 2500;
+  if (catchingUp) _freshQuiet = true;
+  if (!catchingUp && !soon && !_notifyAt) {
+    alert(now, Alert::Chime);
+    return;
+  }
+  if (!_notifyAt) _holdFrom = now;
+  uint32_t until = now + 2000;                                   // once it has gone quiet,
+  if (!_freshQuiet && until - _holdFrom > 8000) until = _holdFrom + 8000;   // or after 8 s of chatter
+  _notifyAt = until ? until : 1;
+}
+
+void App::notifyHeld(uint32_t now) {
+  _notifyAt = 0;
+  if (_m.unreadTotal()) alert(now, _freshQuiet ? Alert::Soft : Alert::More);   // not if they have been read meanwhile
+  _fresh = 0;
+  _freshQuiet = false;
+}
+
+void App::alert(uint32_t now, Alert how) {
+  _alertAt = now ? now : 1;
+  model::NotifyMode nm = _m.prefs().notify;
+  if (nm == model::NotifyMode::Led || nm == model::NotifyMode::ScreenLed) flashLed();
+  if (_sound && _m.prefs().sound) {
+    static const hal::Tone kChime[] = {{1760, 70}, {0, 40}, {2349, 110}}, kSoft[] = {{1320, 80}};
+    const bool speak = canSpeak() && _m.prefs().speak != model::SpeakMode::Off;
+    if (how == Alert::Chime) _sound->play(kChime, 3);
+    else if (how == Alert::Soft || !speak) _sound->play(kSoft, 1);
+    if (how != Alert::Soft && speak) announce(_fresh);
+  }
+  _fresh = 0;
+}
+
+// Ctrl+M mutes and unmutes, Ctrl with the up and down keys sets the volume, on any screen.
+bool App::soundKey(const Key& k) {
+  if (!_sound || !(k.mods & KM_CTRL)) return false;
+  model::Prefs p = _m.prefs();
+  char t[24];
+  bool up = k.code == K_UP || k.code == ';', down = k.code == K_DOWN || k.code == '.';
+  if (k.code == 'm' && !k.repeat) {
+    p.sound = !p.sound;
+    snprintf(t, sizeof t, "%s", p.sound ? "Sound on" : "Muted");
+    if (!p.sound) _sound->hush();
+  } else if (up || down) {
+    if (up && p.volume < 5) p.volume++;
+    if (down && p.volume > 1) p.volume--;
+    p.sound = true;
+    snprintf(t, sizeof t, "Volume %u of 5", p.volume);
+  } else {
+    return false;
+  }
+  _m.setPrefs(p);
+  setVolume();
+  static const hal::Tone kTick[] = {{1760, 60}};
+  if (p.sound) _sound->play(kTick, 1);
+  toast(t, p.sound ? C_ACCENT : C_WARN);
+  return true;
+}
+
+void App::setVolume() {
+  static const uint8_t kVolume[5] = {10, 24, 55, 120, 255};   // about 7 dB a step
+  uint8_t v = _m.prefs().volume;
+  if (_sound) _sound->setVolume(kVolume[(v >= 1 && v <= 5 ? v : 3) - 1]);
+}
+
+void App::speakMessage(model::ThreadId t, const model::Message& m) {
+  if (!canSpeak()) return;
+  _sound->hush();
+  Spoken s;
+  spokenMessage(s, _m, t, m.outgoing ? "" : m.sender, m.text, m.outgoing);
+  _sound->say(s.before, s.clip, s.name, s.after);
+}
+
+// New messages: who the newest is from (and what it says, if so set), or, when several came at
+// once (a node catching up after being away), only how many.
+void App::announce(unsigned count) {
+  model::SpeakMode mode = _m.prefs().speak;
+  if (!count) return;
+  if (mode == model::SpeakMode::Off) return;
+  Spoken s;
+  if (count > 1) {
+    snprintf(s.before, sizeof s.before, "%u new messages.", count);
+  } else {
+    // Threads come newest first, but one just read can be ahead of the unread one.
+    model::Thread t;
+    bool found = false;
+    for (int i = 0, n = _m.threadCount(); i < n && !found; i++) found = _m.thread(i, t) && t.unread && !t.muted;
+    if (!found) return;
+    char text[model::TEXT_LEN + model::NAME_LEN + 8];
+    if (!_m.lastMessage(t.id, text, sizeof text)) text[0] = 0;
+    spokenPreview(s, _m, t, text, mode == model::SpeakMode::All);
+  }
+  _sound->say(s.before, s.clip, s.name, s.after);
+}
+
+void App::notifyScreen(uint32_t now) {
+  model::NotifyMode nm = _m.prefs().notify;
+  if (nm != model::NotifyMode::Screen && nm != model::NotifyMode::ScreenLed) return;
+  // Lights the screen without unlocking: it goes dark again after a short while, even when
+  // the normal timeout is "never". A screen someone is using just stays on a while longer.
+  if (_saver) { endSaver(); _lastInput = now; }
+  if (_asleep) { wake(); lightFor(now, kNotifyLitMs); }
+  else if (_lit && !_pairing) lightFor(now, kNotifyLitMs);
+  else _lastInput = now;
+}
+
+void App::testVolume(uint8_t level) {
+  model::Prefs p = _m.prefs();
+  p.volume = level < 1 ? 1 : level > 5 ? 5 : level;
+  _m.setPrefs(p);
+  setVolume();
+}
+
+void App::testMessage(const model::Thread& t, const char* text) {
+  notifyScreen(_now);
+  _fresh = 0;
+  alert(_now, Alert::Chime);
+  model::SpeakMode mode = _m.prefs().speak;
+  if (!canSpeak() || !_m.prefs().sound || mode == model::SpeakMode::Off) return;
+  Spoken s;
+  spokenPreview(s, _m, t, text, mode == model::SpeakMode::All);
+  _sound->say(s.before, s.clip, s.name, s.after);
+}
+
 // Locked by hand: the screen goes dark too, as when the timeout locks it.
 void App::lockNow() {
+  _saver = false;
   _locked = true;
   _lit = false;
   _k.setLocked(true);
@@ -302,7 +436,91 @@ void App::lockNow() {
   _dirty = true;
 }
 
+void App::startSaver(uint32_t now) {
+  _saver = true;
+  _saverFrom = _saverMoved = now;
+  uint8_t b = _m.prefs().brightness, low = b / 4 < 24 ? 24 : b / 4;
+  _dimmed = false;
+  _d.setBacklight(low < b ? low : b);
+  _dirty = true;
+}
+
+void App::endSaver() {
+  if (!_saver) return;
+  _saver = false;
+  _d.setBacklight(_m.prefs().brightness);
+  _forceFlush = true;
+  _dirty = true;
+}
+
+// A pixel at a time, back from the edges, in another colour each time it meets one.
+void App::saverStep(uint32_t now) {
+  if (now - _saverMoved < 120) return;
+  _saverMoved = now;
+  const int maxX = Canvas::W - _sw, maxY = Canvas::H - _sh;
+  bool hit = false;
+  _sx += _sdx;
+  _sy += _sdy;
+  if (_sx <= 0 || _sx >= maxX) { _sdx = _sx <= 0 ? 1 : -1; hit = true; }
+  if (_sy <= 0 || _sy >= maxY) { _sdy = _sy <= 0 ? 1 : -1; hit = true; }
+  _sx = _sx < 0 ? 0 : _sx > maxX ? (maxX > 0 ? maxX : 0) : _sx;
+  _sy = _sy < 0 ? 0 : _sy > maxY ? (maxY > 0 ? maxY : 0) : _sy;
+  if (hit) _sCol++;
+  _dirty = true;
+}
+
+// The time in double size, the date, how many messages are unread, and the node if it is away.
+void App::drawSaver() {
+  static const uint8_t kCols[] = {C_ACCENT, C_OK, C_CHAT, C_WARN, C_TEXT};
+  static const char* const kDay[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+  static const char* const kMon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  char hm[8], date[24] = "", line[32] = "", node[24] = "";
+  const uint32_t t = _m.now();
+  if (t > 1000000000u) {
+    fmtTime(hm, sizeof hm, t);
+    int32_t days = (int32_t)(toLocal(t) / 86400);
+    int y;
+    unsigned mo, d;
+    civilFromDays(days, y, mo, d);
+    snprintf(date, sizeof date, "%s %u %s", kDay[(days + 4) % 7], d, kMon[mo - 1]);
+  } else {
+    snprintf(hm, sizeof hm, "--:--");
+  }
+  const unsigned unread = _m.unreadTotal();
+  if (unread) snprintf(line, sizeof line, "%u unread message%s", unread, unread == 1 ? "" : "s");
+  if (_m.mode() == model::Mode::Remote && !_m.link().synced) snprintf(node, sizeof node, "node not connected");
+
+  const mc_font_t *big = &font_xlarge, *med = &font_large, *sm = &font_medium;
+  const int tw = Canvas::textWidth(hm, big) * 2, dw = Canvas::textWidth(date, med), lw = Canvas::textWidth(line, med),
+            nw = Canvas::textWidth(node, sm);
+  _sw = tw;
+  for (int w : {dw, lw, nw}) if (w > _sw) _sw = w;
+  _sh = big->height * 2 - 8;   // the font's own margins, trimmed
+  if (date[0]) _sh += med->height + 1;
+  if (line[0]) _sh += med->height + 1;
+  if (node[0]) _sh += sm->height + 1;
+  // It grows and shrinks with what there is to say: stay on the screen.
+  if (_sx > Canvas::W - _sw) _sx = Canvas::W - _sw;
+  if (_sy > Canvas::H - _sh) _sy = Canvas::H - _sh;
+  if (_sx < 0) _sx = 0;
+  if (_sy < 0) _sy = 0;
+
+  _c.fillRect(0, 0, Canvas::W, Canvas::H, C_BG);
+  int y = _sy;
+  drawTextScaled(_c, _sx + (_sw - tw) / 2, y - 4, hm, big, 2, kCols[_sCol % (sizeof kCols)]);
+  y += big->height * 2 - 8;
+  auto row = [&](const char* s, const mc_font_t* f, int w, uint8_t col) {
+    if (!s[0]) return;
+    _c.text(_sx + (_sw - w) / 2, y, s, f, col);
+    y += f->height + 1;
+  };
+  row(date, med, dw, C_HTXT);
+  row(line, med, lw, C_BADGE);
+  row(node, sm, nw, C_DIM);
+}
+
 void App::goDark() {
+  _saver = false;
   _unlockWoke = false;
   _dimmed = false;
   _asleep = true;
@@ -352,6 +570,13 @@ void App::handleKey(Key k, uint32_t now) {
   if (_pairing && !_pairingHidden) {
     // The overlay takes keys: Esc hides it, anything else is ignored.
     if (k.code == K_ESC || k.code == K_LONG_ESC) _pairingHidden = true;
+    return;
+  }
+  if (soundKey(k)) return;
+  if ((k.mods & KM_CTRL) && !k.repeat && before != &s_confirm && before != &s_prompt && (k.code == 'r' || k.code == 'h')) {
+    if (k.code == 'r') ui::screens::askMarkAllRead(*this);
+    else ui::screens::openShortcuts(*this);
+    if (top() != before) _k.setTextMode(keyboardText());
     return;
   }
   if (vimActive()) {
@@ -484,6 +709,11 @@ uint32_t App::loop(uint32_t now) {
     }
     _lastInput = now;
     _lit = false;   // someone is using it: the normal screen timeout applies again
+    if (_saver) {
+      if (ev.down) endSaver();
+      _in.flush();
+      continue;
+    }
     if (_asleep) {
       // The key that wakes the screen does nothing else.
       if (ev.down) wake();
@@ -497,6 +727,11 @@ uint32_t App::loop(uint32_t now) {
     _unlockWoke = false;
     if (_locked) {
       unlock(now);
+    } else if (_saver) {
+      _unlockWoke = true;
+      _lastInput = now;
+      endSaver();
+      _in.flush();
     } else if (_asleep) {
       // Unlocked but dark: the button wakes the screen and does nothing else, and the hold that
       // may follow on the same press is not a lock request.
@@ -537,20 +772,10 @@ uint32_t App::loop(uint32_t now) {
   // A new unread message: the screen, the light, both or neither, as set.
   uint16_t unread = _m.unreadTotal();
   if (unread > _lastUnread) {
-    model::NotifyMode nm = _m.prefs().notify;
-    if (nm == model::NotifyMode::Screen || nm == model::NotifyMode::ScreenLed) {
-      // Lights the screen without unlocking: it goes dark again after a short while, even when
-      // the normal timeout is "never". A screen someone is using just stays on a while longer.
-      if (_asleep) { wake(); lightFor(now, kNotifyLitMs); }
-      else if (_lit && !_pairing) lightFor(now, kNotifyLitMs);
-      else _lastInput = now;
-    }
-    if (nm == model::NotifyMode::Led || nm == model::NotifyMode::ScreenLed) flashLed();
-    if (_sound && _m.prefs().sound) {
-      static const hal::Tone kChime[] = {{1760, 70}, {0, 40}, {2349, 110}};
-      _sound->play(kChime, 3);
-    }
+    notifyScreen(now);
+    noteNew(unread - _lastUnread, now);
   }
+  if (_notifyAt && (int32_t)(now - _notifyAt) >= 0) notifyHeld(now);
   _lastUnread = unread;
   // Screen timeout. The backlight is the biggest draw: it dims for the last
   // seconds, and any key or touch brings it back.
@@ -560,7 +785,9 @@ uint32_t App::loop(uint32_t now) {
     if (!_asleep) goDark();   // locked or not stays as it was
   }
   const bool held = _lit || _pairing;   // lit for a message or a pairing: no dimming, no timeout
-  if (!_asleep && !held && timeout >= 20) {
+  const bool saver = _m.prefs().screensaver && !_locked;
+  if (_saver && (_pairing || !saver)) endSaver();
+  if (!_asleep && !held && timeout >= 20 && !saver) {
     const uint32_t kDimMs = 8000;
     bool dim = now - _lastInput > timeout * 1000u - kDimMs;
     if (dim != _dimmed) {
@@ -569,7 +796,11 @@ uint32_t App::loop(uint32_t now) {
       _d.setBacklight(dim && low < b ? low : b);
     }
   }
-  if (!_asleep && !held && timeout && now - _lastInput > timeout * 1000u) {
+  const uint8_t offMin = _m.prefs().saverOffMin;
+  if (saver && !_asleep && !held && !_saver && timeout && now - _lastInput > timeout * 1000u) startSaver(now);
+  const bool idle = saver ? _saver && offMin && now - _saverFrom > offMin * 60000u
+                          : timeout && now - _lastInput > timeout * 1000u;
+  if (!_asleep && !held && idle) {
     goDark();
     if (_k.hasUnlockButton() && _m.prefs().lockOnTimeout) {
       _locked = true;
@@ -580,7 +811,10 @@ uint32_t App::loop(uint32_t now) {
   // Text-mode can change within a screen (e.g. starting to compose).
   Key k;
   if (_vim.expire(now)) _dirty = true;
-  while (_in.next(k)) handleKey(k, now);
+  while (_in.next(k)) {
+    if (_sound && _sound->speaking()) _sound->hush();   // any key cuts speech short, and still does its own job
+    handleKey(k, now);
+  }
 
 #if MC_TOUCH
   // Touch: what the finger does, on the frame it saw.
@@ -615,11 +849,20 @@ uint32_t App::loop(uint32_t now) {
 
   if (top()->tick(*this, now)) _dirty = true;
   uint32_t rev = _m.revision();
-  if (rev != _lastRev) { _lastRev = rev; _dirty = true; }
+  if (rev != _lastRev) {
+    _lastRev = rev;
+    _dirty = true;
+    if (_m.mode() == model::Mode::Remote) {
+      bool synced = _m.link().synced;
+      if (synced && !_synced) _syncedAt = now;
+      _synced = synced;
+    }
+  }
   uint32_t minute = _m.now() / 60;
   if (minute != _lastMinute) { _lastMinute = minute; _dirty = true; }
   if (_toastUntil && (int32_t)(now - _toastUntil) >= 0) { _toastUntil = 0; _dirty = true; }
 
+  if (_saver) saverStep(now);
   if (_dirty && !_asleep) render();
   // A moving marquee needs the next frame; only changed rows are sent.
   if (_animating && !_asleep) {
@@ -627,13 +870,14 @@ uint32_t App::loop(uint32_t now) {
     return 40;
   }
 
-  if (_idleHook && _idleTold != _asleep) {
-    _idleTold = _asleep;
-    _idleHook->setIdle(_asleep);
+  const bool resting = _asleep || _saver;
+  if (_idleHook && _idleTold != resting) {
+    _idleTold = resting;
+    _idleHook->setIdle(resting);
   }
-  if (_quietTold != _asleep) {
-    _quietTold = _asleep;
-    _m.setQuiet(_asleep);
+  if (_quietTold != resting) {
+    _quietTold = resting;
+    _m.setQuiet(resting);
   }
 
   uint32_t wait = _in.wakeIn(now);
@@ -643,6 +887,7 @@ uint32_t App::loop(uint32_t now) {
 #endif
   uint32_t led = ledTick(now);
   if (led && (!wait || led < wait)) wait = led;
+  if (_saver && (!wait || wait > 50)) wait = 50;
   // Nothing due: the screen is off, so a second is as good as any; lit, check on the next frame.
   return wait ? wait : (_asleep ? 1000 : 50);
 }
@@ -699,6 +944,12 @@ void App::render() {
 #endif
   Screen* s = top();
   Rect r = content();
+  if (_saver) {
+    drawSaver();
+    _c.flush(_d, kThemes[_theme].pal, _forceFlush);
+    _forceFlush = false;
+    return;
+  }
   if (!s->fullscreen()) drawHeader();
   _c.clip(r.x, r.y, r.w, r.h);
   s->draw(*this, _c, r);
@@ -721,13 +972,19 @@ void App::drawHeader() {
   // Right to left: clock, battery, GPS, BLE, unread.
   int x = Canvas::W - 2;
   char hm[8];
-  fmtTime(hm, sizeof hm, _m.now());
+  if (_m.now() > 1000000000u) fmtTime(hm, sizeof hm, _m.now());
+  else snprintf(hm, sizeof hm, "--:--");   // no clock yet: a remote node's comes with the connection
   x -= Canvas::textWidth(hm, f);
   _c.text(x, ty, hm, f, C_HTXT);
 
   model::Diag d = _m.diag();
   x -= 17;
   drawBattery(_c, x, (H - 1 - 7) / 2, d.battPct, d.charging, C_HTXT);
+
+  if (_sound && !_m.prefs().sound) {
+    x -= 10;
+    _c.bitmap(x, iy, icon::mute, 8, 8, C_WARN);
+  }
 
   if (_locked) {   // the screen was lit by a message: say that the keys are off
     x -= 10;
@@ -743,7 +1000,7 @@ void App::drawHeader() {
     // The link to the node: green when connected and read, amber on the way.
     model::Link l = _m.link();
     x -= 10;
-    _c.bitmap(x, iy, icon::ble, 8, 8,
+    _c.bitmap(x, iy, l.lan ? icon::wifi : icon::ble, 8, 8,
               l.state == model::LinkState::Ready ? (l.synced ? C_OK : C_ACCENT)
               : l.state == model::LinkState::Idle ? C_DIM : C_WARN);
   } else if (_m.bleAvailable() && _m.prefs().bleEnabled) {
@@ -856,6 +1113,20 @@ void drawScrollbar(Canvas& c, const Rect& r, int total, int first, int visible) 
   if (th < 4) th = 4;
   int ty = r.y + (r.h - th) * first / (total - visible);
   c.fillRect(x, ty, 2, th, C_ACCENT);
+}
+
+void drawTextScaled(Canvas& c, int x, int y, const char* s, const mc_font_t* f, int scale, uint8_t col) {
+  for (; *s; s++, x += f->width * scale) {
+    for (int r = 0; r < f->nruns; r++) {
+      uint32_t cp = (uint8_t)*s;
+      if (cp < f->runs[r].first || cp >= f->runs[r].first + f->runs[r].count) continue;
+      const uint8_t* g = f->bitmaps + (size_t)(f->runs[r].index + cp - f->runs[r].first) * f->height * f->bytes_per_row;
+      for (int gy = 0; gy < f->height; gy++)
+        for (int gx = 0; gx < f->width; gx++)
+          if (g[gy * f->bytes_per_row + gx / 8] & (0x80 >> (gx & 7))) c.fillRect(x + gx * scale, y + gy * scale, scale, scale, col);
+      break;
+    }
+  }
 }
 
 int drawBadge(App& a, int xRight, int y, unsigned n, uint8_t col) {

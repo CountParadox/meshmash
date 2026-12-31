@@ -87,6 +87,7 @@ public:
   const ThreadInfo* thread(int i) const;          // most recent first
   const ThreadInfo* find(const ThreadKey& k) const;
   void markRead(const ThreadKey& k);
+  bool markAllRead();                        // false: nothing was unread
   uint16_t unreadTotal() const;
   void forget(const ThreadKey& k);                // drop a thread (contact/channel removed)
   // Conversations kept off the chats list (history and membership stay).

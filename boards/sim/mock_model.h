@@ -42,13 +42,14 @@ public:
   bool createPrivate(const char* name) override;
   bool channelKey(int i, uint8_t psk[16]) const override;
   bool removeChannel(int i) override;
-  void setMuted(int i, bool muted) override;
+  void setNotify(int i, model::Notify n) override;
 
   int threadCount() const override;
   bool thread(int i, model::Thread& out) const override;
   int messageCount(model::ThreadId t) const override;
   bool message(model::ThreadId t, int i, model::Message& out) const override;
   void markRead(model::ThreadId t) override;
+  void markAllRead() override;
   bool unreadSince(model::ThreadId t, uint32_t& readSeq) const override;
   bool lastMessage(model::ThreadId t, char* out, int n) const override;
   bool threadHidden(model::ThreadId t) const override;

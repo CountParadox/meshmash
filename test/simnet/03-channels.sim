@@ -10,6 +10,7 @@ expect unread 1
 shot chan-public-unread
 # Join #trailcrew from the menu.
 key menu
+key down
 key enter
 key enter
 type trailcrew
@@ -32,7 +33,7 @@ key right 3
 key down
 key tab
 key down
-key enter
+key left
 shot chan-muted
 hold esc 900
 as Dana chan 1 Muted message

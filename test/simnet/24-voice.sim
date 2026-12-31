@@ -1,0 +1,72 @@
+# The original Cardputer: a new message is spoken, s reads a message out, and
+# every message goes into a text file on the SD card.
+# remote-only
+# voice
+node Ivy 7
+as Ivy advert
+wait 3000
+key menu
+key down 4
+key enter
+wait 2000
+hold esc 900
+expect speeches 0
+# Who it is from (the default)
+as Ivy dm Cardputer See you at 7:30, N0CALL?
+wait 3000
+expect sounds 1
+expect spoken Message from Ivy.
+shot voice-home
+# The whole message; the callsign is spelled out, emoji and links are not read
+pref speak all
+as Ivy dm Cardputer Map is at https://example.org/a?b=1 !!! N0CALL 73 🎉
+wait 3000
+expect spoken Message from Ivy. Map is at link! N 0 C A L L 73
+# A channel: who, and where
+as Ivy chan 0 anyone about
+wait 3000
+expect spoken Ivy, in Public. anyone about
+# Off
+pref speak off
+as Ivy dm Cardputer quiet one
+wait 3000
+expect speeches 3
+expect sounds 4
+# Several at once: one chime, and only how many
+pref speak all
+as Ivy dm Cardputer first
+as Ivy dm Cardputer second
+as Ivy dm Cardputer third
+wait 9000
+expect sounds 5
+expect speeches 5
+expect spoken 2 new messages.
+# Read one out by hand
+key enter
+wait 500
+key right
+key down 9
+wait 200
+shot voice-pick
+key s
+wait 200
+expect speeches 6
+expect spoken Ivy says: third
+key esc
+# Volume and mute from anywhere, also while writing
+key ctrl+m
+wait 100
+expect muted 1
+shot voice-muted
+as Ivy dm Cardputer unheard
+wait 3000
+expect speeches 6
+key ctrl+m
+expect muted 0
+type On my way
+key enter
+wait 4000
+expect got Ivy On my way
+expect file /meshmash/messages-2026-10.txt Ivy: See you at 7:30, N0CALL?
+expect file /meshmash/messages-2026-10.txt [Public] Ivy: anyone about
+expect file /meshmash/messages-2026-10.txt 2026-10-12 01:05  me to Ivy: On my way

@@ -4,7 +4,7 @@ node Finn 7 echo
 as Finn advert
 wait 3000
 key menu
-key down 3
+key down 4
 key enter
 wait 2000
 hold esc 900

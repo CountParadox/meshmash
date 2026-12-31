@@ -16,15 +16,36 @@ const char* yesNo(bool b) { return b ? "on" : "off"; }
 
 // ------------------------------------------------------------- main menu
 
-enum MItem { M_HDR_MESH, M_JOIN, M_HEARD, M_DISCOVER, M_ADV0, M_ADVF,
+enum MItem { M_READ, M_HDR_MESH, M_JOIN, M_HEARD, M_DISCOVER, M_ADV0, M_ADVF,
              M_HDR_RADIOS, M_GPS, M_BLE,
              M_HDR_DEV, M_DIAG, M_LOG,
-             M_HDR_SYS, M_REMOTE, M_SETTINGS, M_BACKUP, M_ABOUT, M_REBOOT, M_N };
+             M_HDR_SYS, M_REMOTE, M_SETTINGS, M_BACKUP, M_KEYS, M_ABOUT, M_REBOOT, M_N };
 
 bool remoteMode(App& a) { return a.m().mode() == model::Mode::Remote; }
 
-// Row -> item: "Remote node" is only there in remote mode.
-int mItem(App& a, int i) { return !remoteMode(a) && i >= M_REMOTE ? i + 1 : i; }
+// Whether a row is there: "Remote node" only in remote mode, and a board that
+// is only ever another node's screen has no GPS or phone link of its own.
+bool mShown(App& a, int item) {
+  if (item == M_REMOTE) return remoteMode(a);
+#ifdef MC_REMOTE_ONLY
+  if (item == M_HDR_RADIOS || item == M_GPS || item == M_BLE) return false;
+#endif
+  return true;
+}
+
+// Row -> item.
+int mItem(App& a, int i) {
+  int item = 0;
+  for (; item < M_N; item++)
+    if (mShown(a, item) && !i--) break;
+  return item;
+}
+
+int mCount(App& a) {
+  int n = 0;
+  for (int item = 0; item < M_N; item++) n += mShown(a, item);
+  return n;
+}
 
 // One press, unless a phone is connected: dropping it asks first.
 void toggleBluetooth(App& a) {
@@ -48,9 +69,16 @@ public:
   const char* title(App&) override { return "Menu"; }
 
 protected:
-  int count(App& a) override { return remoteMode(a) ? M_N : M_N - 1; }
+  int count(App& a) override { return mCount(a); }
   void item(App& a, int i, MenuItem& it) override {
     switch (mItem(a, i)) {
+      case M_READ: {
+        uint16_t n = a.m().unreadTotal();
+        it.label = "Mark all as read";
+        snprintf(it.value, sizeof it.value, n ? "%u" : "", n);
+        it.valueCol = C_BADGE;
+        break;
+      }
       case M_HDR_MESH: it.label = "MESH"; it.header = true; break;
       case M_JOIN: it.label = "Join channel"; break;
       case M_HEARD: it.label = "Heard adverts"; snprintf(it.value, sizeof it.value, "%d", a.m().heardCount()); it.valueCol = C_DIM; break;
@@ -95,12 +123,15 @@ protected:
         it.valueCol = b.cardPresent ? C_OK : C_DIM;
         break;
       }
+      case M_KEYS: it.label = "Shortcuts"; break;
       case M_ABOUT: it.label = "About"; break;
       case M_REBOOT: it.label = "Reboot"; break;
     }
   }
   void activate(App& a, int i) override {
     switch (mItem(a, i)) {
+      case M_READ: askMarkAllRead(a); break;
+      case M_KEYS: openShortcuts(a); break;
       case M_JOIN: openJoinChannel(a); break;
       case M_HEARD: openHeard(a, false); break;
       case M_DISCOVER:
@@ -143,27 +174,46 @@ MainMenu s_menu;
 
 // ------------------------------------------------------------- settings
 
-enum SItem { S_HDR_ID, S_NAME, S_MODE, S_REMOTE, S_HDR_RADIO, S_RADIO, S_HDR_TIME, S_TZ, S_CLOCK, S_HDR_DISP, S_THEME, S_BRIGHT, S_TIMEOUT, S_CPU, S_TEXT, S_PREVIEW,
-             S_HDR_IN, S_VIM, S_BALL, S_LOCK, S_SCROLL, S_LOCKOUT, S_SOUND, S_NOTIFY, S_LEDLEVEL,
+enum SItem { S_HDR_ID, S_NAME, S_MODE, S_REMOTE, S_HDR_RADIO, S_RADIO, S_HDR_TIME, S_TZ, S_CLOCK, S_HDR_DISP, S_THEME, S_BRIGHT, S_TIMEOUT, S_SAVER, S_SAVEROFF, S_CPU, S_TEXT, S_PREVIEW,
+             S_HDR_IN, S_VIM, S_BALL, S_LOCK, S_SCROLL, S_LOCKOUT, S_SOUND, S_VOLUME, S_SPEAK, S_NOTIFY, S_LEDLEVEL,
              S_HDR_MESH, S_AUTOADD, S_PINGBOT, S_PIN, S_PINMODE,
              S_HDR_GPS, S_GPSADV, S_GPSTIME,
              S_HDR_TELEM, S_TBATT, S_TLOC, S_TENV,
              S_HDR_DIAG, S_DGRADIO, S_DGSYS, S_DGPOWER, S_DGSTOR, S_DGBT,
              S_HDR_DANGER, S_FACTORY, S_N };
 
-// Row -> item: "Trackball" and "Touch Scrolling Direction" are only there on boards with one (the
-// T-Deck, which is also the touch board).
-int sItem(int i) {
-  if (MC_HAS_TRACKBALL) return i;
-  if (i >= S_BALL) i++;       // past Trackball
-  if (i >= S_SCROLL) i++;     // past Touch Scrolling Direction
+// Whether a row is there. "Trackball" and "Touch Scrolling Direction" are only on boards with one
+// (the T-Deck, which is also the touch board), as are the Storage and Bluetooth pages. A board that
+// is only another node's screen has no mode to choose, no phone link and no GPS.
+bool sShown(int item) {
+  if (!MC_HAS_TRACKBALL && (item == S_BALL || item == S_SCROLL)) return false;
 #ifndef MC_BOARD_TDECK
-  if (i >= S_DGSTOR) i += 2;  // past the Storage and Bluetooth pages, which only the T-Deck has
+  if (item == S_DGSTOR || item == S_DGBT) return false;
 #endif
-  return i;
+#ifdef MC_REMOTE_ONLY
+  switch (item) {
+    case S_MODE: case S_PINGBOT: case S_PIN: case S_PINMODE: case S_HDR_GPS: case S_GPSADV: case S_GPSTIME: return false;
+  }
+#endif
+  return true;
 }
 
-const uint16_t kTimeouts[] = {0, 15, 30, 60, 120, 300};
+// Row -> item.
+int sItem(int i) {
+  int item = 0;
+  for (; item < S_N; item++)
+    if (sShown(item) && !i--) break;
+  return item;
+}
+
+int sCount() {
+  int n = 0;
+  for (int item = 0; item < S_N; item++) n += sShown(item);
+  return n;
+}
+
+const uint16_t kTimeouts[] = {0, 15, 30, 60, 120, 300, 600, 1800};
+const uint8_t kSaverOff[] = {0, 5, 15, 30, 60, 120};
 const uint16_t kLockouts[] = {10, 30, 60, 100, 150, 250, 500};
 
 template <typename T, int N>
@@ -199,11 +249,7 @@ public:
 
 protected:
   int count(App&) override {
-    int n = MC_HAS_TRACKBALL ? S_N : S_N - 2;
-#ifndef MC_BOARD_TDECK
-    n -= 2;
-#endif
-    return n;
+    return sCount();
   }
   void item(App& a, int i, MenuItem& it) override {
     i = sItem(i);
@@ -231,8 +277,17 @@ protected:
       case S_THEME: it.label = "Theme"; it.choice = true; snprintf(it.value, sizeof it.value, "%s", kThemes[p.theme % kThemeCount].name); break;
       case S_BRIGHT: it.label = "Brightness"; it.choice = true; snprintf(it.value, sizeof it.value, "%d%%", (p.brightness * 100 + 127) / 255); break;
       case S_TIMEOUT:
-        it.label = "Screen off after"; it.choice = true;
-        if (p.screenTimeoutS) snprintf(it.value, sizeof it.value, "%us", p.screenTimeoutS);
+        it.label = p.screensaver ? "Screensaver after" : "Screen off after"; it.choice = true;
+        if (p.screenTimeoutS >= 120) snprintf(it.value, sizeof it.value, "%u min", p.screenTimeoutS / 60);
+        else if (p.screenTimeoutS) snprintf(it.value, sizeof it.value, "%us", p.screenTimeoutS);
+        else snprintf(it.value, sizeof it.value, "never");
+        break;
+      case S_SAVER: it.label = "Screensaver"; it.choice = true; snprintf(it.value, sizeof it.value, "%s", p.screensaver ? "clock" : "off (dark)"); break;
+      case S_SAVEROFF:
+        it.label = "Then screen off"; it.choice = true;
+        it.enabled = p.screensaver;
+        if (!p.screensaver) snprintf(it.value, sizeof it.value, "n/a");
+        else if (p.saverOffMin) snprintf(it.value, sizeof it.value, "after %u min", p.saverOffMin);
         else snprintf(it.value, sizeof it.value, "never");
         break;
       case S_CPU: {
@@ -264,6 +319,14 @@ protected:
         break;
       case S_LOCKOUT: it.label = "Key filter"; it.choice = true; snprintf(it.value, sizeof it.value, "%u ms", p.inputLockoutMs); break;
       case S_SOUND: it.label = "Sound"; it.choice = true; snprintf(it.value, sizeof it.value, "%s", yesNo(p.sound)); break;
+      case S_VOLUME: it.label = "Volume"; it.choice = true; snprintf(it.value, sizeof it.value, "%u of 5", p.volume); break;
+      case S_SPEAK: {
+        static const char* const kSpeak[] = {"off", "who it's from", "whole message"};
+        it.label = "Speak new messages"; it.choice = true;
+        it.enabled = a.canSpeak();
+        snprintf(it.value, sizeof it.value, "%s", it.enabled ? kSpeak[(int)p.speak % 3] : "n/a");
+        break;
+      }
       case S_LEDLEVEL:
         it.label = "LED brightness"; it.choice = true;
         snprintf(it.value, sizeof it.value, "%d%%", p.ledBrightness * 100 / 255);
@@ -401,6 +464,8 @@ protected:
         break;
       }
       case S_TIMEOUT: p.screenTimeoutS = (uint16_t)stepIn(kTimeouts, p.screenTimeoutS, dir); break;
+      case S_SAVER: p.screensaver = !p.screensaver; break;
+      case S_SAVEROFF: if (p.screensaver) p.saverOffMin = stepIn(kSaverOff, p.saverOffMin, dir); break;
       case S_CPU: p.cpuSpeed = (uint8_t)((p.cpuSpeed + MC_CPU_LEVELS + dir) % MC_CPU_LEVELS); break;
       case S_TEXT: p.textSize = (uint8_t)((p.textSize + 3 + dir) % 3); break;
       case S_PREVIEW: p.shortPreview = !p.shortPreview; break;
@@ -410,6 +475,8 @@ protected:
       case S_SCROLL: p.touchScrollNatural = !p.touchScrollNatural; break;
       case S_LOCKOUT: p.inputLockoutMs = (uint16_t)stepIn(kLockouts, p.inputLockoutMs, dir); break;
       case S_SOUND: p.sound = !p.sound; break;
+      case S_VOLUME: p.volume = (uint8_t)(p.volume + dir < 1 ? 1 : p.volume + dir > 5 ? 5 : p.volume + dir); break;
+      case S_SPEAK: p.speak = (model::SpeakMode)(((int)p.speak + 3 + dir) % 3); break;
       case S_LEDLEVEL: {
         static const uint8_t kLevels[] = {32, 64, 128, 192, 255};
         p.ledBrightness = (uint8_t)stepIn(kLevels, p.ledBrightness, dir);
@@ -564,7 +631,7 @@ void RadioScreen::s_radioApply(App& a) {
 
 // ------------------------------------------------------------- backup
 
-enum BItem { B_AUTO, B_IDENT, B_MSGS, B_NOW, B_RESTORE, B_PREV, B_N };
+enum BItem { B_AUTO, B_IDENT, B_MSGS, B_NOW, B_RESTORE, B_PREV, B_LOG, B_N };
 
 class BackupScreen : public MenuScreen {
 public:
@@ -590,7 +657,11 @@ protected:
                 C_DIM, -1, r.w - 8);
     return 2 * lh + 6;
   }
+#ifdef MC_REMOTE_ONLY
   int count(App&) override { return B_N; }
+#else
+  int count(App&) override { return B_LOG; }   // the text log is only written there
+#endif
   void item(App& a, int i, MenuItem& it) override {
     const model::Prefs& p = a.m().prefs();
     model::BackupStatus b = a.m().backupStatus();
@@ -598,6 +669,7 @@ protected:
       case B_AUTO: it.label = "Auto-backup to SD"; it.choice = true; snprintf(it.value, sizeof it.value, "%s", yesNo(p.autoBackup)); break;
       case B_IDENT: it.label = "Include identity key"; it.choice = true; snprintf(it.value, sizeof it.value, "%s", yesNo(p.backupIdentity)); it.valueCol = p.backupIdentity ? C_WARN : C_ACCENT; break;
       case B_MSGS: it.label = "Include messages"; it.choice = true; snprintf(it.value, sizeof it.value, "%s", yesNo(p.backupMessages)); break;
+      case B_LOG: it.label = "Messages as text on SD"; it.choice = true; snprintf(it.value, sizeof it.value, "%s", yesNo(p.textLog)); break;
       case B_NOW: it.label = "Back up now"; it.enabled = b.cardPresent; break;
       case B_RESTORE: it.label = "Restore from SD"; it.enabled = b.hasBackup; break;
       case B_PREV: it.label = "Restore previous backup"; it.enabled = b.hasPrevious; break;
@@ -636,6 +708,7 @@ protected:
       }
       p.backupIdentity = false;
     } else if (i == B_MSGS) p.backupMessages = !p.backupMessages;
+    else if (i == B_LOG) p.textLog = !p.textLog;
     else return;
     a.m().setPrefs(p);
   }
