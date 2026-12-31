@@ -51,6 +51,8 @@ struct UiPrefs {
   uint8_t saverOffMin;           // minutes of it before the screen goes off, 0: never
   uint8_t textLogOff;            // 1: no text log on the SD card
   uint16_t mentionChannels;      // bit per channel slot not in mutedChannels: alert only for mentions
+  uint8_t lockDark;              // the original Cardputer: 1: locked with G0 the screen is off, 0: it shows the screensaver
+  uint8_t lockPress;             // the original Cardputer: 1: a press of G0 locks, 0: holding it does
 };
 
 // The mode the device boots in, from the UI prefs on flash (before any

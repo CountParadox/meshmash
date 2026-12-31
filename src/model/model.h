@@ -263,6 +263,8 @@ struct Prefs {
                                   // selection or view moves with it, as the arrow keys do)
   bool screensaver;               // when idle: a moving clock, dimmed, instead of a dark screen
   uint8_t saverOffMin;            // minutes of it before the screen goes off after all (0: never)
+  bool lockPress;                 // the button locks as it is pressed (false: when it is held)
+  bool lockSaver;                 // locked by hand: the screensaver shows, instead of a dark screen
   SpeakMode speak;                // boards that can speak: what is said of a new message
   uint8_t volume;                 // 1 (quietest) .. 5
   bool textLog;                   // also write each message as a line of text on the SD card

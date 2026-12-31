@@ -183,7 +183,7 @@ MainMenu s_menu;
 
 // ------------------------------------------------------------- settings
 
-enum SItem { S_HDR_ID, S_NAME, S_MODE, S_REMOTE, S_UPDATE, S_CARD, S_HDR_RADIO, S_RADIO, S_HDR_TIME, S_TZ, S_CLOCK, S_HDR_DISP, S_THEME, S_BRIGHT, S_TIMEOUT, S_SAVER, S_SAVEROFF, S_CPU, S_TEXT, S_PREVIEW,
+enum SItem { S_HDR_ID, S_NAME, S_MODE, S_REMOTE, S_UPDATE, S_CARD, S_HDR_RADIO, S_RADIO, S_HDR_TIME, S_TZ, S_CLOCK, S_HDR_DISP, S_THEME, S_BRIGHT, S_TIMEOUT, S_SAVER, S_G0, S_G0HOW, S_SAVEROFF, S_CPU, S_TEXT, S_PREVIEW,
              S_HDR_IN, S_VIM, S_BALL, S_LOCK, S_SCROLL, S_LOCKOUT, S_SOUND, S_VOLUME, S_SPEAK, S_NOTIFY, S_LEDLEVEL,
              S_HDR_MESH, S_AUTOADD, S_PINGBOT, S_PIN, S_PINMODE,
              S_HDR_GPS, S_GPSADV, S_GPSTIME,
@@ -213,7 +213,7 @@ bool sShown(int item, bool node) {
   }
   return !node;
 #else
-  return !node && item != S_CARD && item != S_DIAG && item != S_LOG;   // the last two are in the menu
+  return !node && item != S_G0 && item != S_G0HOW && item != S_CARD && item != S_DIAG && item != S_LOG;   // the last two are in the menu
 #endif
 }
 
@@ -327,10 +327,12 @@ protected:
         else snprintf(it.value, sizeof it.value, "never");
         break;
       case S_SAVER: it.label = "Screensaver"; it.choice = true; snprintf(it.value, sizeof it.value, "%s", p.screensaver ? "clock" : "off (dark)"); break;
+      case S_G0: it.label = "Lock with G0"; it.choice = true; snprintf(it.value, sizeof it.value, "%s", p.lockPress ? "press" : "hold"); break;
+      case S_G0HOW: it.label = "Locked with G0"; it.choice = true; snprintf(it.value, sizeof it.value, "%s", p.lockSaver ? "screensaver" : "screen off"); break;
       case S_SAVEROFF:
         it.label = "Then screen off"; it.choice = true;
-        it.enabled = p.screensaver;
-        if (!p.screensaver) snprintf(it.value, sizeof it.value, "n/a");
+        it.enabled = p.screensaver || p.lockSaver;
+        if (!it.enabled) snprintf(it.value, sizeof it.value, "n/a");
         else if (p.saverOffMin) snprintf(it.value, sizeof it.value, "after %u min", p.saverOffMin);
         else snprintf(it.value, sizeof it.value, "never");
         break;
@@ -519,7 +521,9 @@ protected:
       }
       case S_TIMEOUT: p.screenTimeoutS = (uint16_t)stepIn(kTimeouts, p.screenTimeoutS, dir); break;
       case S_SAVER: p.screensaver = !p.screensaver; break;
-      case S_SAVEROFF: if (p.screensaver) p.saverOffMin = stepIn(kSaverOff, p.saverOffMin, dir); break;
+      case S_G0: p.lockPress = !p.lockPress; break;
+      case S_G0HOW: p.lockSaver = !p.lockSaver; break;
+      case S_SAVEROFF: if (p.screensaver || p.lockSaver) p.saverOffMin = stepIn(kSaverOff, p.saverOffMin, dir); break;
       case S_CPU: p.cpuSpeed = (uint8_t)((p.cpuSpeed + MC_CPU_LEVELS + dir) % MC_CPU_LEVELS); break;
       case S_TEXT: p.textSize = (uint8_t)((p.textSize + 3 + dir) % 3); break;
       case S_PREVIEW: p.shortPreview = !p.shortPreview; break;

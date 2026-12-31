@@ -8,6 +8,7 @@ extern "C" {
 }
 #include "report_diff.h"
 #include "matrix_scan.h"
+#include "g0_button.h"
 
 class MatrixKeyboard : public hal::Keyboard {
 public:
@@ -16,8 +17,8 @@ public:
   void setTextMode(bool on) override { cardputer_keymap_text_mode(&_st, on); }
   bool hasUnlockButton() const override { return true; }
   const char* unlockHow() const override { return "press G0"; }
-  bool unlockPressed() override { bool u = _unlock; _unlock = false; return u; }
-  bool lockPressed() override { bool l = _lock; _lock = false; return l; }
+  bool unlockPressed() override { return _g0.pressed(); }
+  bool lockPressed() override { return _g0.held(); }
   void setLocked(bool locked) override;
   void setSlow(bool slow) { _slow = slow; }
   // Feed a matrix event as if the key were pressed (serial diagnostics).
@@ -27,11 +28,10 @@ public:
 
 private:
   void read(uint8_t raw[matrix::LINES]);
-  void g0();
+  G0Button _g0;
   cardputer_keymap_t _st{};
   ReportDiff _diff;
   matrix::Debounce _deb;
-  bool _locked = false, _unlock = false, _lock = false, _slow = false;
-  bool _g0Down = false, _g0Spent = false, _g0Reported = false;
-  uint32_t _g0From = 0, _lastScan = 0, _presses = 0;
+  bool _locked = false, _slow = false;
+  uint32_t _lastScan = 0, _presses = 0;
 };

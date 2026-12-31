@@ -3,6 +3,7 @@
 #include "ui/widgets.h"
 #include "ui/keynames.h"
 #include <stdio.h>
+#include <string.h>
 
 namespace ui { namespace screens {
 
@@ -22,7 +23,8 @@ const Row kRows[] = {
     {"ctrl \u2191 \u2193", "volume up, down"},
     {"ctrl h", "this page"},
 #ifdef MC_REMOTE_ONLY
-    {"G0", "lock, unlock"},
+    {"hold G0", "lock the keys"},
+    {"G0", "unlock"},
 #endif
     {nullptr, "CHATS, PEOPLE, CHANS"},
     {"a-z", "find by name"},
@@ -48,9 +50,14 @@ public:
     const mc_font_t *f = a.fMed(), *s = a.fSmall();
     const int lh = f->height + 2;
     _rows = r.h / lh;
+    int col = 0;   // the widest key, whatever the text size
+    for (const Row& k : kRows)
+      if (k.key && keyWidth(k.key, s) > col) col = keyWidth(k.key, s);
+    col += 15;
     if (scroll > maxScroll()) scroll = maxScroll();
     for (int i = 0; i < _rows && scroll + i < N; i++) {
-      const Row& k = kRows[scroll + i];
+      Row k = kRows[scroll + i];
+      if (k.key && !strcmp(k.key, "hold G0") && a.m().prefs().lockPress) k.key = "G0";
       const int y = r.y + 1 + i * lh;
       if (!k.key) {
         int x = c.text(r.x + 4, y + (f->height - s->height) / 2, k.what, s, C_ACCENT);
@@ -60,7 +67,7 @@ public:
       int w = keyWidth(k.key, s) + 6;
       c.pill(r.x + 4, y, w, s->height + 2, C_DIM);
       keyText(c, r.x + 7, y + 1, k.key, s, C_BG);
-      c.text(r.x + 66, y, k.what, f, C_TEXT, -1, r.w - 72);
+      c.text(r.x + col, y, k.what, f, C_TEXT, -1, r.w - col - 6);
     }
     drawScrollbar(c, r, N, scroll, _rows);
   }

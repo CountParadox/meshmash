@@ -1,0 +1,177 @@
+# Holding G0 locks the keys and starts the screensaver, or turns the screen off
+# if so set. A press of G0 unlocks.
+# remote-only
+# voice
+node Ivy 7
+as Ivy advert
+wait 3000
+key menu
+key down 4
+key enter
+wait 2000
+hold esc 900
+expect saver 0
+key g0hold
+wait 300
+assert locked
+assert awake
+expect saver 1
+shot g0-saver
+# No key ends it
+key enter
+key a
+wait 300
+expect saver 1
+assert locked
+# A message is announced and listed, and the saver stays
+as Ivy dm Cardputer one
+wait 4000
+expect saver 1
+expect saverline 1 Ivy: 1 unread
+shot g0-unread
+key g0
+wait 300
+expect saver 0
+assert unlocked
+assert awake
+expect unread 1
+shot g0-back
+# Set to light the screen for a message: for a while, locked, then the saver again
+pref notify screen
+key g0hold
+wait 300
+expect saver 1
+as Ivy dm Cardputer two
+wait 3000
+expect saver 0
+assert locked
+assert awake
+shot g0-lit
+wait 6000
+expect saver 1
+assert locked
+# Hours later it is still there; with a limit the screen goes off, and stays locked
+wait 7200000
+expect saver 1
+pref saver 5
+wait 302000
+assert asleep
+assert locked
+as Ivy dm Cardputer three
+wait 3000
+assert awake
+expect saver 0
+wait 6000
+assert asleep
+key g0
+wait 300
+assert awake
+assert unlocked
+# It starts by hand also when none starts by itself
+pref saver off
+key g0hold
+wait 120000
+expect saver 1
+key g0
+wait 62000
+assert asleep
+key g0
+wait 300
+# Set to turn the screen off, as before
+pref g0 dark
+key g0hold
+wait 300
+assert asleep
+assert locked
+expect saver 0
+key g0
+wait 300
+assert awake
+assert unlocked
+reboot
+wait 4000
+key g0hold
+wait 300
+assert asleep
+key g0
+wait 300
+# A press can lock instead of a hold: the next press unlocks, and so on
+pref g0lock press
+key g0
+wait 300
+assert asleep
+assert locked
+key g0
+wait 300
+assert awake
+assert unlocked
+pref g0 saver
+key g0
+wait 300
+expect saver 1
+assert locked
+key enter
+wait 300
+assert locked
+key g0
+wait 300
+expect saver 0
+assert unlocked
+# With a dark screen or a screensaver that came by itself, a press only wakes it
+pref lock off
+wait 62000
+assert asleep
+assert unlocked
+key g0
+wait 300
+assert awake
+assert unlocked
+pref saver 0
+wait 302000
+expect saver 1
+assert unlocked
+key g0
+wait 300
+expect saver 0
+assert unlocked
+shot g0-press
+key g0
+wait 300
+assert locked
+key g0
+wait 300
+key ctrl+h
+key right 2
+wait 100
+shot g0-keys-press
+hold esc 900
+pref lock on
+pref saver off
+pref g0lock hold
+pref g0 dark
+key g0
+wait 300
+assert unlocked
+# In Settings: it is under Screensaver
+key menu
+key up 20
+key down 7
+key enter
+key down 9
+key right
+key right
+key down
+wait 100
+shot g0-menu
+key right
+wait 100
+shot g0-menu-set
+hold esc 900
+key ctrl+h
+key right
+wait 100
+shot g0-keys
+key esc
+key g0hold
+wait 300
+expect saver 1

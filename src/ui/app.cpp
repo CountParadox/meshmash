@@ -397,6 +397,7 @@ void App::notifyScreen(uint32_t now) {
   // Lights the screen without unlocking: it goes dark again after a short while, even when
   // the normal timeout is "never". A screen someone is using just stays on a while longer.
   if (_saver) { endSaver(); _lastInput = now; }
+  if (_lockSaver && !_pairing) { lightFor(now, kNotifyLitMs); return; }   // and back to the screensaver
   if (_asleep) { wake(); lightFor(now, kNotifyLitMs); }
   else if (_lit && !_pairing) lightFor(now, kNotifyLitMs);
   else _lastInput = now;
@@ -420,8 +421,18 @@ void App::testMessage(const model::Thread& t, const char* text) {
   _sound->say(s.before, s.clip, s.name, s.after);
 }
 
-// Locked by hand: the screen goes dark too, as when the timeout locks it.
+// Locked by hand: the screen goes dark too, as when the timeout locks it, or
+// shows the screensaver, as set.
 void App::lockNow() {
+  _lockSaver = _m.prefs().lockSaver && !_asleep;
+  if (_lockSaver) {
+    _locked = true;
+    _lit = false;
+    _k.setLocked(true);
+    _in.flush();
+    startSaver(_now);
+    return;
+  }
   _saver = false;
   _locked = true;
   _lit = false;
@@ -499,7 +510,7 @@ void App::drawSaver() {
   static const uint8_t kCols[] = {C_ACCENT, C_OK, C_CHAT, C_WARN, C_TEXT};
   static const char* const kDay[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
   static const char* const kMon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-  char hm[8], date[24] = "", line[32] = "", node[24] = "";
+  char hm[8], date[24] = "", line[32] = "", node[24] = "", lock[40] = "";
   const uint32_t t = _m.now();
   if (t > 1000000000u) {
     fmtTime(hm, sizeof hm, t);
@@ -520,12 +531,13 @@ void App::drawSaver() {
   if (_sRows && _sMore) snprintf(line, sizeof line, "+%d more", _sMore);
   else if (unread && !_sRows) snprintf(line, sizeof line, "%u unread message%s", unread, unread == 1 ? "" : "s");
   if (_m.mode() == model::Mode::Remote && !_m.link().synced) snprintf(node, sizeof node, "node not connected");
+  if (_locked) snprintf(lock, sizeof lock, "%s to unlock", _k.unlockHow());   // no key ends it now
 
   const mc_font_t *big = &font_xlarge, *med = &font_large, *sm = &font_medium;
   // Smaller when there is much to say, so it still has room to wander.
-  const mc_font_t* lf = _sRows + (line[0] != 0) + (node[0] != 0) > 3 ? sm : med;
+  const mc_font_t* lf = _sRows + (line[0] != 0) + (node[0] != 0) + (lock[0] != 0) > 3 ? sm : med;
   const int tw = Canvas::textWidth(hm, big) * 2, dw = Canvas::textWidth(date, med), lw = Canvas::textWidth(line, lf),
-            nw = Canvas::textWidth(node, sm);
+            nw = Canvas::textWidth(node, sm), kw = Canvas::textWidth(lock, sm);
   char count[SAVER_ROWS][16];
   int nameW[SAVER_ROWS], rowW[SAVER_ROWS];
   for (int i = 0; i < _sRows; i++) {
@@ -535,13 +547,14 @@ void App::drawSaver() {
     rowW[i] = nameW[i] + cw;
   }
   _sw = tw;
-  for (int w : {dw, lw, nw}) if (w > _sw) _sw = w;
+  for (int w : {dw, lw, nw, kw}) if (w > _sw) _sw = w;
   for (int i = 0; i < _sRows; i++) if (rowW[i] > _sw) _sw = rowW[i];
   _sh = big->height * 2 - 8;   // the font's own margins, trimmed
   if (date[0]) _sh += med->height + 1;
   _sh += _sRows * (lf->height + 1);
   if (line[0]) _sh += lf->height + 1;
   if (node[0]) _sh += sm->height + 1;
+  if (lock[0]) _sh += sm->height + 1;
   // It grows and shrinks with what there is to say: stay on the screen.
   if (_sx > Canvas::W - _sw) _sx = Canvas::W - _sw;
   if (_sy > Canvas::H - _sh) _sy = Canvas::H - _sh;
@@ -565,10 +578,11 @@ void App::drawSaver() {
   }
   row(line, lf, lw, C_BADGE);
   row(node, sm, nw, C_DIM);
+  row(lock, sm, kw, C_DIM);
 }
 
 void App::goDark() {
-  _saver = false;
+  _saver = _lockSaver = false;
   _unlockWoke = false;
   _dimmed = false;
   _asleep = true;
@@ -577,12 +591,13 @@ void App::goDark() {
 }
 
 void App::unlock(uint32_t now) {
-  _locked = false;
+  _locked = _lockSaver = false;
   _lit = false;
   _k.setLocked(false);
   _lastInput = now;
   _in.flush();
   if (_asleep) wake();
+  else if (_saver) endSaver();
   else toast("Unlocked", C_OK);
   _dirty = true;
 }
@@ -788,6 +803,10 @@ uint32_t App::loop(uint32_t now) {
       _lit = false;
       wake();
       _in.flush();
+    } else if (_m.prefs().lockPress && !_pairing) {
+      // Lit for a message or about to go off: pressed to keep it on. Otherwise, lock.
+      if (_lit || _dimmed) { _unlockWoke = true; _lit = false; _lastInput = now; }
+      else lockNow();
     }
   }
   // Holding it while unlocked locks the device by hand.
@@ -813,7 +832,8 @@ uint32_t App::loop(uint32_t now) {
       // Over (done, failed or cancelled): the inactivity timeout starts afresh; a screen that
       // never times out, on a device locked by hand, would stay on, so give it a minute.
       _lastInput = now;
-      if (!_m.prefs().screenTimeoutS && _locked) lightFor(now, 60000);
+      if (_lockSaver) lightFor(now, kNotifyLitMs);   // how it went, then the screensaver again
+      else if (!_m.prefs().screenTimeoutS && _locked) lightFor(now, 60000);
     }
   }
 
@@ -830,10 +850,10 @@ uint32_t App::loop(uint32_t now) {
   uint16_t timeout = _m.prefs().screenTimeoutS;
   if (_lit && !_pairing && (int32_t)(now - _litUntil) >= 0) {
     _lit = false;
-    if (!_asleep) goDark();   // locked or not stays as it was
+    if (!_asleep && !_lockSaver) goDark();   // locked or not stays as it was
   }
   const bool held = _lit || _pairing;   // lit for a message or a pairing: no dimming, no timeout
-  const bool saver = _m.prefs().screensaver && !_locked;
+  const bool saver = (_m.prefs().screensaver && !_locked) || _lockSaver;
   if (_saver && (_pairing || !saver)) endSaver();
   if (!_asleep && !held && timeout >= 20 && !saver) {
     const uint32_t kDimMs = 8000;
@@ -845,7 +865,7 @@ uint32_t App::loop(uint32_t now) {
     }
   }
   const uint8_t offMin = _m.prefs().saverOffMin;
-  if (saver && !_asleep && !held && !_saver && timeout && now - _lastInput > timeout * 1000u) startSaver(now);
+  if (saver && !_asleep && !held && !_saver && (_lockSaver || (timeout && now - _lastInput > timeout * 1000u))) startSaver(now);
   const bool idle = saver ? _saver && offMin && now - _saverFrom > offMin * 60000u
                           : timeout && now - _lastInput > timeout * 1000u;
   if (!_asleep && !held && idle) {

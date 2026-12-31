@@ -155,6 +155,12 @@ void AdapterBase::uiToPrefs() {
   p.clock12 = _ui.clock12;
   p.screensaver = _ui.saver == 2;
   p.saverOffMin = _ui.saverOffMin;
+#ifdef MC_REMOTE_ONLY
+  p.lockSaver = !_ui.lockDark;
+  p.lockPress = _ui.lockPress;
+#else
+  p.lockSaver = p.lockPress = false;
+#endif
   p.speak = _ui.speak >= 1 && _ui.speak <= 3 ? (model::SpeakMode)(_ui.speak - 1) : model::SpeakMode::Who;
   p.volume = _ui.volume >= 1 && _ui.volume <= 5 ? _ui.volume : 3;
   p.textLog = !_ui.textLogOff;
@@ -190,6 +196,10 @@ void AdapterBase::prefsToUi(const model::Prefs& p) {
   _ui.clock12 = p.clock12;
   _ui.saver = p.screensaver ? 2 : 1;
   _ui.saverOffMin = p.saverOffMin;
+#ifdef MC_REMOTE_ONLY
+  _ui.lockDark = !p.lockSaver;
+  _ui.lockPress = p.lockPress;
+#endif
   _ui.speak = (uint8_t)p.speak + 1;
   _ui.volume = p.volume;
   _ui.textLogOff = !p.textLog;

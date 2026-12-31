@@ -342,6 +342,8 @@ public:
         p.saverOffMin = (uint8_t)atoi(val);
         if (!p.screensaver) p.screenTimeoutS = 60;
       }
+      else if (!strcmp(what, "g0")) p.lockSaver = !strcmp(val, "saver");   // pref g0 saver|dark
+      else if (!strcmp(what, "g0lock")) p.lockPress = !strcmp(val, "press");   // pref g0lock press|hold
       else if (!strcmp(what, "lock")) p.lockOnTimeout = !strcmp(val, "on");   // pref lock on|off
       else if (!strcmp(what, "speak")) p.speak = !strcmp(val, "all") ? model::SpeakMode::All : !strcmp(val, "who") ? model::SpeakMode::Who : model::SpeakMode::Off;
       else if (!strcmp(what, "notify")) {   // pref notify led|screen|dark|both

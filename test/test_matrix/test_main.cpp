@@ -4,6 +4,7 @@
 #include <string.h>
 #include <vector>
 #include "../../boards/cardputer/matrix_scan.h"
+#include "../../boards/cardputer/g0_button.h"
 
 void setUp() {}
 void tearDown() {}
@@ -73,10 +74,81 @@ void test_adopt() {   // held through an unlock: nothing until it is let go and 
   TEST_ASSERT_EQUAL(1, n);
 }
 
+// G0 as the UI uses it: a press (or a hold) locks, a press unlocks.
+struct G0Rig {
+  G0Button b;
+  bool byPress, locked = false;
+  uint32_t t = 0;
+  int locks = 0, unlocks = 0;
+  explicit G0Rig(bool press) : byPress(press) {}
+  void set(bool l) { locked = l; (l ? locks : unlocks)++; b.setLocked(l); }
+  void run(bool down, uint32_t ms, uint32_t step = 5) {
+    for (uint32_t end = t + ms; t < end; t += step) {
+      b.update(down, t);
+      if (b.pressed()) { if (locked) set(false); else if (byPress) set(true); }
+      if (b.held() && !locked) set(true);
+    }
+  }
+};
+
+void test_g0_one_push_one_thing() {
+  for (uint32_t step : {1u, 5u, 50u})   // however often it is looked at
+    for (bool press : {false, true}) {
+      G0Rig g(press);
+      g.run(false, 100, step);
+      g.run(true, press ? 150 : 3000, step);   // locks, and nothing more while down or let go
+      TEST_ASSERT_TRUE(g.locked);
+      TEST_ASSERT_EQUAL(1, g.locks);
+      g.run(false, 300, step);
+      TEST_ASSERT_TRUE(g.locked);
+      g.run(true, 5000, step);   // unlocks, and doesn't lock again however long
+      g.run(false, 300, step);
+      TEST_ASSERT_FALSE(g.locked);
+      TEST_ASSERT_EQUAL(1, g.locks);
+      TEST_ASSERT_EQUAL(1, g.unlocks);
+    }
+}
+
+void test_g0_long_push_in_press_mode() {
+  G0Rig g(true);
+  g.run(true, 5000);
+  g.run(false, 300);
+  TEST_ASSERT_TRUE(g.locked);
+  TEST_ASSERT_EQUAL(0, g.unlocks);
+}
+
+void test_g0_short_push_in_hold_mode() {
+  G0Rig g(false);
+  g.run(true, 400);
+  g.run(false, 300);
+  TEST_ASSERT_FALSE(g.locked);
+}
+
+void test_g0_bounces() {
+  G0Rig g(true);
+  for (int i = 0; i < 6; i++) g.run(i & 1, 3, 1);   // going down
+  g.run(true, 300, 1);
+  for (int i = 0; i < 8; i++) g.run(i & 1, 7, 1);   // coming up
+  g.run(true, 20, 1);
+  g.run(false, 300, 1);
+  TEST_ASSERT_TRUE(g.locked);
+  TEST_ASSERT_EQUAL(1, g.locks);
+  g.run(true, 200, 1);
+  g.run(false, 12, 1);   // a gap in the middle of a push
+  g.run(true, 200, 1);
+  g.run(false, 300, 1);
+  TEST_ASSERT_FALSE(g.locked);
+  TEST_ASSERT_EQUAL(1, g.locks);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_same_keys_as_m5stack);
   RUN_TEST(test_debounce);
   RUN_TEST(test_adopt);
+  RUN_TEST(test_g0_one_push_one_thing);
+  RUN_TEST(test_g0_long_push_in_press_mode);
+  RUN_TEST(test_g0_short_push_in_hold_mode);
+  RUN_TEST(test_g0_bounces);
   return UNITY_END();
 }

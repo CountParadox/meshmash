@@ -129,7 +129,7 @@ public:
   void toast(const char* text, uint8_t col = C_ACCENT);
   // For testing by command: the screensaver now, the volume (1-5), and what a
   // new message does (screen, light, chime, voice, as set), with nothing stored.
-  void testSaver(bool on) { if (on) startSaver(_now); else { endSaver(); _lastInput = _now; } }
+  void testSaver(bool on) { if (on) startSaver(_now); else if (_lockSaver) unlock(_now); else { endSaver(); _lastInput = _now; } }
   bool saverOn() const { return _saver; }
   // What the screensaver says is unread, a line each (for the simulator's scripts).
   bool saverLine(int i, char* out, int n) const;
@@ -271,6 +271,7 @@ private:
   bool _asleep = false;
   // The screensaver: a dimmed clock wandering about. Any key ends it and does nothing else.
   bool _saver = false;
+  bool _lockSaver = false;       // locked by hand and set to show the screensaver: it stays, or comes back, until unlocked
   uint32_t _saverFrom = 0, _saverMoved = 0;
   int _sx = 20, _sy = 20, _sdx = 1, _sdy = 1, _sw = 0, _sh = 0;
   uint8_t _sCol = 0;

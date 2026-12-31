@@ -41,7 +41,7 @@ Captured from the simulator; names and networks are example data.
 - Screensaver: a clock that drifts around with the date, in place of a dark
   screen, and up to three chats with unread messages and how many each has, the
   newest first. How soon it starts, and whether the screen then goes off, are
-  settings.
+  settings. G0 locks the keys and starts it at once.
 - Notify me, per channel: all, mentions or none. Only messages it lets through
   count as unread, on every badge and in mark all as read.
 - Mark all as read, and a Shortcuts page. Keys are named as printed on them.
@@ -97,7 +97,8 @@ Menu > Shortcuts, or ctrl + H, lists them on the device.
 | ctrl + M | mute, unmute |
 | ctrl + up or down | volume up, down |
 | ctrl + H | the list of keys |
-| G0 | lock, unlock |
+| G0, held | lock the keys and show the screensaver. Settings > Lock with G0 makes it a press; Locked with G0 makes it a dark screen |
+| G0 | unlock |
 | right, in a chat | pick a message, then `r` reply, `t` thread, `s` read it out, ok details |
 
 A mention is `@[Node name]`, as the MeshCore apps write it, or a typed `@name`.
@@ -216,8 +217,8 @@ and its louder voice.
 
 Only in the simulator and unit tests so far: recorded names, the text log and
 mentions still counted after a restart; of test build 10 asking again for an
-answer that got lost; test build 11's brighter voice; and test build 12's
-unread chats on the screensaver.
+answer that got lost; test build 11's brighter voice; test build 12's unread
+chats on the screensaver; and test build 13's G0.
 
 ## Limits
 

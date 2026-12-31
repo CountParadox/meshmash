@@ -5,7 +5,6 @@
 static constexpr int kAddr[3] = {8, 9, 11};
 static constexpr int kIn[matrix::INPUTS] = {13, 15, 3, 4, 5, 6, 7};
 static constexpr int PIN_G0 = 0;
-static constexpr uint32_t kG0DebounceMs = 30, kG0HoldMs = 700;
 
 bool MatrixKeyboard::begin() {
   for (int p : kAddr) {
@@ -38,36 +37,9 @@ void MatrixKeyboard::inject(int row, int col, bool down) {
   if (cardputer_keymap_event(&_st, row, col, down, &r)) _diff.update(r);
 }
 
-// As Tca8418Keyboard::g0(): pressed, G0 unlocks or wakes; held while unlocked it locks.
-void MatrixKeyboard::g0() {
-  bool down = digitalRead(PIN_G0) == LOW;
-  uint32_t now = millis();
-  if (!down) {
-    _g0Down = _g0Spent = _g0Reported = false;
-    return;
-  }
-  if (!_g0Down) {
-    _g0Down = true;
-    _g0From = now;
-    return;
-  }
-  if (_g0Spent) return;
-  if (!_locked && now - _g0From >= kG0HoldMs) {
-    _g0Spent = true;
-    _lock = true;
-  } else if (!_g0Reported && now - _g0From >= kG0DebounceMs) {
-    _g0Reported = true;
-    _unlock = true;
-    if (_locked) _g0Spent = true;
-  }
-}
-
 void MatrixKeyboard::setLocked(bool locked) {
   _locked = locked;
-  if (locked) {
-    if (_g0Down) _g0Spent = true;
-    _lock = false;
-  }
+  _g0.setLocked(locked);
   // Nothing typed in the pocket replays: a key held right now does nothing until it is let go.
   uint8_t raw[matrix::LINES];
   read(raw);
@@ -78,7 +50,7 @@ void MatrixKeyboard::setLocked(bool locked) {
 
 bool MatrixKeyboard::poll(hal::KeyEvent& ev) {
   if (_diff.next(ev)) return true;
-  g0();
+  _g0.update(digitalRead(PIN_G0) == LOW, millis());
   if (_locked) return false;
   uint32_t now = millis();
   if (now - _lastScan < (_slow ? 30u : 5u)) return false;
