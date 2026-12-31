@@ -161,8 +161,8 @@ static bool letGo(loud_t *l, float next, say_pcm_fn out, void *ctx) {
 }
 
 static bool louder(loud_t *l, const float *x, int n, say_pcm_fn out, void *ctx) {
-  static const float kBass[5] = {0.846458f, -1.692916f, 0.846458f, -1.669201f, 0.716632f};    /* high-pass, 300 Hz */
-  static const float kClear[5] = {1.529674f, -0.991109f, 0.377499f, -0.268259f, 0.184323f};   /* +6 dB from 1.5 kHz up */
+  static const float kBass[5] = {0.736120f, -1.472240f, 0.736120f, -1.401367f, 0.543112f};    /* high-pass, 550 Hz */
+  static const float kClear[5] = {2.192305f, -1.437067f, 0.544963f, 0.125828f, 0.174373f};    /* +12 dB from 1.7 kHz up */
   float y[MAX_PERIOD], sum = 0, peak = 1, gain;
   for (int i = 0; i < n; i++) {
     y[i] = biquad(&l->clear, kClear, biquad(&l->bass, kBass, x[i]));

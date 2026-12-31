@@ -34,7 +34,7 @@ Captured from the simulator; names and networks are example data.
 - Spoken alerts: who a message is from, or the whole message, with callsigns
   spelled out and links and emoji left out. `s` on a picked message reads it
   out. A contact can have a name you record yourself.
-- The voice is shaped for the Cardputer's small speaker: no bass it can't play,
+- The voice is shaped for the Cardputer's small speaker: little bass,
   more of what makes words clear, quiet parts brought up, and never cut off.
 - Volume in five steps, mute from any screen, and one quiet beep after a sync
   instead of one for every message.
@@ -210,9 +210,12 @@ download cut off part way (nothing changed). With Flite's voice: the first
 sound after 25 to 47 ms, at least 64 KB of memory free, 63 times screensaver on
 and off, all of 533 commands answered.
 
+Test build 10: the update from test build 9, fetched from GitHub on the device,
+and its louder voice.
+
 Only in the simulator and unit tests so far: recorded names, the text log and
-mentions still counted after a restart; and of test build 10 the louder voice,
-the key names and asking again for an answer that got lost.
+mentions still counted after a restart; of test build 10 asking again for an
+answer that got lost; and test build 11's brighter voice.
 
 ## Limits
 
