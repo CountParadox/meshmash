@@ -148,17 +148,19 @@ per channel alerts, mark all as read, the Shortcuts page and the screensaver.
 The first test builds froze when the screensaver started; since test build 5 it
 has gone on and off dozens of times without that.
 
-Test build 6, over Wi-Fi: 43 times screensaver on and off without a freeze or a
-restart, and all of 174 commands over USB answered.
+Test build 7, over Wi-Fi: 43 times screensaver on and off without a freeze or a
+restart, and all of 451 commands over USB answered. With nothing unread, the
+Channels tab showed no counts.
 
-Only in the simulator and unit tests so far: recorded names, the text log, and
-what test builds 7 and 8 change: which messages count as unread, and the LED.
+Only in the simulator and unit tests so far: recorded names, the text log,
+counting new messages as unread by each channel's Notify me, mentions still
+counted after a restart, and the breathing LED of test build 8.
 
 ## Limits
 
 - The first 16 channels of the node are shown.
 - With 350 contacts, over Wi-Fi, about 95 KB of memory is free, and at least
-  47 KB was while it spoke (test build 6). Speech is skipped below 60 KB free.
+  50 KB was while it spoke (test build 7). Speech is skipped below 60 KB free.
 - The status LED gets its power through the backlight's switch, so the backlight
   is at full while the LED breathes, and the colours are drawn darker to make up
   for it. That uses more battery for as long as messages wait. With the screen
