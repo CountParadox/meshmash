@@ -1,0 +1,7 @@
+board=cardputer-original
+build=9
+voice=flite
+size=3140928
+sha256=a6782c3d3222c166c8f705872d1fa46225ccd532732ca9011169302e9f378cb2
+file=meshmash-1.3.0-cardputer_flite.bin
+tag=cardputer-original-test9
