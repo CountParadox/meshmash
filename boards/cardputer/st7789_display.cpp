@@ -4,7 +4,20 @@
 static constexpr int X_GAP = 40, Y_GAP = 53;
 static constexpr uint8_t BL_CHANNEL = 0;
 
+// The bus is let go of after every write, though nothing else uses it: a
+// change of the CPU clock (the idle clock, with the screensaver or the screen
+// off) waits for each SPI bus to be free, in the task that draws. Holding it
+// from begin() on would make that task wait for itself, for good.
+namespace {
+struct Bus {
+  explicit Bus(SPIClass& spi) : s(spi) { s.beginTransaction(SPISettings(40000000, MSBFIRST, SPI_MODE0)); }
+  ~Bus() { s.endTransaction(); }
+  SPIClass& s;
+};
+}  // namespace
+
 void St7789Display::cmd(uint8_t c) {
+  Bus bus(_spi);
   digitalWrite(PIN_TFT_DC, LOW);
   digitalWrite(PIN_TFT_CS, LOW);
   _spi.write(c);
@@ -12,6 +25,7 @@ void St7789Display::cmd(uint8_t c) {
 }
 
 void St7789Display::data(const uint8_t* d, size_t n) {
+  Bus bus(_spi);
   digitalWrite(PIN_TFT_DC, HIGH);
   digitalWrite(PIN_TFT_CS, LOW);
   _spi.writeBytes(d, n);
@@ -35,7 +49,6 @@ bool St7789Display::begin() {
   pinMode(PIN_TFT_RST, OUTPUT);
   digitalWrite(PIN_TFT_CS, HIGH);
   _spi.begin(PIN_TFT_SCL, -1, PIN_TFT_SDA, -1);
-  _spi.beginTransaction(SPISettings(40000000, MSBFIRST, SPI_MODE0));   // the display owns this bus
 
   digitalWrite(PIN_TFT_RST, LOW);
   delay(10);

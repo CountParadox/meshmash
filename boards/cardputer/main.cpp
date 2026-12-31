@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include "gen/mc_version.h"
 #include <SPIFFS.h>
+#include <esp_task_wdt.h>
 #include <new>
 #include "app/remote/remote_adapter.h"
 #include "ui/app.h"
@@ -66,6 +67,10 @@ void setup() {
   Serial.printf("meshmash %s (original Cardputer): flash fs %s, speaker %s, sd %s, heap %u (min %u)\n", MC_UI_VERSION,
                 fs_ok ? "ok" : "MISSING", speakerOk ? "ok" : "MISSING", platform.sd() ? "yes" : "no",
                 (unsigned)platform.heapFree(), (unsigned)platform.heapMin());
+  // 1 power on, 3 restart, 4 crash, 5-7 a watchdog: loop() stood still.
+  Serial.printf("reset reason %d\n", (int)esp_reset_reason());
+  esp_task_wdt_init(30, true);   // long, for a card or flash that takes its time
+  enableLoopWDT();
 }
 
 void loop() {
