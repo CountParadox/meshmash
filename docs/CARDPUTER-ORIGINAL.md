@@ -145,16 +145,17 @@ per channel alerts, mark all as read, the Shortcuts page and the screensaver.
 The first test builds froze when the screensaver started; since test build 5 it
 has gone on and off dozens of times without that.
 
+Test build 6, over Wi-Fi: 43 times screensaver on and off without a freeze or a
+restart, and all of 174 commands over USB answered.
+
 Only in the simulator and unit tests so far: recorded names, the text log, and
-what is new in test builds 6 and 7: the pause between beep and voice, what counts
-as unread, the smaller memory use and the USB output.
+what test build 7 changes: which messages count as unread.
 
 ## Limits
 
 - The first 16 channels of the node are shown.
-- Memory is tight while it speaks. Test build 5 had 16 KB left with 350
-  contacts, over Wi-Fi. Build 6 needs about 35 KB less, not yet measured on the
-  device.
+- With 350 contacts, over Wi-Fi, about 95 KB of memory is free, and at least
+  47 KB was while it spoke (test build 6). Speech is skipped below 60 KB free.
 - The infrared LED and the Grove port aren't used.
 - The phone app and the Cardputer can't use one node over Wi-Fi together:
   the node serves whichever connected last.
