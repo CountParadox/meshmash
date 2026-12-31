@@ -60,7 +60,11 @@ Captured from the simulator; names and networks are example data.
 
 **Tweaks for a board without PSRAM**
 
-- The speech engine reads its data from flash, uses smaller buffers and gives
+- Two voices to build with. Flite's sounds more like a person, over 8 kHz like a
+  telephone, and may be passed on. espeak-ng's is crisper and more mechanical.
+  Flite's voice and dictionary are packed to 0.9 MB (`tools/flite-voice`), and
+  its synthesis works a pitch period at a time (`lib/flite-say/README.md`).
+- espeak-ng reads its data from flash, uses smaller buffers and gives
   all of its memory back after each message. It needs about 45 KB while
   speaking. Without that much free, you hear only the chime.
 - The node's contacts take 96 bytes each instead of 148
@@ -103,8 +107,9 @@ Upstream's setup applies (`pixi`, or PlatformIO with the submodule checked out:
 `git clone --recurse-submodules`).
 
 ```
-pio run -e cardputer            # with the voice
-pio run -e cardputer_novoice    # without it
+pio run -e cardputer_flite      # with Flite's voice, as in the releases
+pio run -e cardputer            # with espeak-ng's voice, to use yourself: see Licence
+pio run -e cardputer_novoice    # without a voice
 pio run -e simnet_cardputer     # the simulator, built as this board
 python scripts/simnet_tests.py --cardputer
 pio test -e test
@@ -205,8 +210,8 @@ count as unread by their channel's Notify me, also after a restart. 63 times
 screensaver on and off, and all of 533 commands answered.
 
 Only in the simulator and unit tests so far: recorded names, the text log,
-mentions still counted after a restart, and of test build 9 the updates over
-Wi-Fi, Node Settings and the SD card page.
+mentions still counted after a restart, and of test build 9 Flite's voice, the
+updates over Wi-Fi, Node Settings and the SD card page.
 
 ## Limits
 
@@ -223,9 +228,13 @@ Wi-Fi, Node Settings and the SD card page.
 
 ## Licence
 
-The added code is MIT, like MeshMash, except the speech engine in
-`lib/espeak-ng`, which is GPL-3.0-or-later. Firmware from `env:cardputer`
-contains it, so that firmware as a whole is under the GPL. It also links
-Espressif's Wi-Fi and Bluetooth libraries, which come only as binaries, and
-the GPL may not allow passing on the two combined. Build the voice version for
-yourself. Published images are `env:cardputer_novoice`, which has no GPL code.
+The added code is MIT, like MeshMash, except the two speech engines:
+
+- `lib/flite-say`, Flite by Carnegie Mellon University, under its own permissive
+  licence (`lib/flite-say/COPYING`): free to use and pass on, with its notice
+  kept. Published images are `env:cardputer_flite`.
+- `lib/espeak-ng`, which is GPL-3.0-or-later. Firmware from `env:cardputer`
+  contains it, so that firmware as a whole is under the GPL. It also links
+  Espressif's Wi-Fi and Bluetooth libraries, which come only as binaries, and
+  the GPL may not allow passing on the two combined. Build that version for
+  yourself.

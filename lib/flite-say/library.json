@@ -1,0 +1,8 @@
+{
+  "name": "flite-say",
+  "version": "2.3.0",
+  "description": "Flite (Carnegie Mellon University's permissive licence) with its kal voice packed for a small flash, for MeshMash on the original Cardputer",
+  "license": "MIT-CMU",
+  "repository": {"type": "git", "url": "https://github.com/festvox/flite"},
+  "build": {"flags": ["-I src", "-D CST_USER_MALLOC", "-D CST_NO_SOCKETS", "-w", "-Os"], "libArchive": true}
+}

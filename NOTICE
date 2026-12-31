@@ -59,8 +59,14 @@ Added in the original Cardputer port (see docs/CARDPUTER-ORIGINAL.md):
   after each message; src/say.*, src/espk_port.* and src/espk_data.c are new,
   and changes to the engine's own files are marked "MeshMash". Only
   env:cardputer contains it. That firmware as a whole is covered by
-  GPL-3.0-or-later; env:cardputer_novoice and every other build leave it out
-  and are not.
+  GPL-3.0-or-later; env:cardputer_flite, env:cardputer_novoice and every
+  other build leave it out and are not.
+
+* Flite (lib/flite-say/COPYING), Carnegie Mellon University, Copyright (c)
+  1999-2017, with parts by the University of Edinburgh, Cepstral LLC and Henry
+  Spencer (University of Toronto) under terms as free. Modified December 2026:
+  its kal voice and dictionary packed small and its synthesis redone in
+  little memory; see lib/flite-say/README.md. Only env:cardputer_flite contains it.
 
 * Keyboard matrix layout, pin assignments and display offsets follow
   M5Stack's M5Cardputer library (MIT, Copyright (c) 2025 M5Stack). Its

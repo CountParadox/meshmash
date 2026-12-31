@@ -3,19 +3,30 @@
 #include <driver/i2s.h>
 #include <math.h>
 #include <esp_heap_caps.h>
-#ifndef MC_NO_VOICE
+#if defined(MC_FLITE)   // lib/flite-say
+#include "flite_say.h"
+static constexpr int VOICE_RATE = KAL_RATE;
+static constexpr int VOICE_HEAP = 60000, VOICE_BLOCK = 8000;   // up to 48 KB, in pieces of 2
+static constexpr int VOICE_PIECE = 95;                         // characters at a time: what sets that
+static constexpr int TASK_STACK = 11264;
+#elif !defined(MC_NO_VOICE)   // lib/espeak-ng
 #include "say.h"
 #include "espk_port.h"
+static constexpr int VOICE_RATE = 22050;
+static constexpr int VOICE_HEAP = 60000, VOICE_BLOCK = 20000;   // about 45 KB, in pieces of up to 12
+static constexpr int VOICE_PIECE = 131;
+static constexpr int TASK_STACK = 9216;
+static size_t say_heap_peak() { return espk_heap_peak(); }
 #else   // built without the speech engine: canSpeak() says so, and nothing gets here
 static int say_begin() { return 0; }
 static bool say_text(const char*, int, bool (*)(void*, const int16_t*, int), void*) { return false; }
 static void say_end() {}
-static size_t espk_heap_peak() { return 0; }
+static size_t say_heap_peak() { return 0; }
+static constexpr int VOICE_RATE = 22050, VOICE_HEAP = 0, VOICE_BLOCK = 0, VOICE_PIECE = 131, TASK_STACK = 9216;
 #endif
 
 static constexpr i2s_port_t PORT = I2S_NUM_1;
 static constexpr i2s_port_t MIC_PORT = I2S_NUM_0;   // the only one that can read a PDM microphone
-static constexpr int VOICE_RATE = 22050;
 static constexpr int PAUSE_MS = 450;
 static constexpr int TONE_LEVEL = 4000;   // of 32767: about 3 dB under the voice's loud syllables, A-weighted
 static constexpr int DMA_FRAMES = 256, DMA_BUFS = 6;
@@ -41,7 +52,7 @@ bool Speaker::begin(fs::FS* (*card)()) {
   i2s_stop(PORT);
   _q = xQueueCreate(6, sizeof(Job));
   // Behind Bluetooth and the screen: speech is made faster than it plays.
-  _ok = _q && xTaskCreatePinnedToCore(taskMain, "speaker", 9216, this, 1, &_task, 0) == pdPASS;
+  _ok = _q && xTaskCreatePinnedToCore(taskMain, "speaker", TASK_STACK, this, 1, &_task, 0) == pdPASS;
   return _ok;
 }
 
@@ -154,7 +165,7 @@ void Speaker::run() {
     }
     afterTones = j.kind == Kind::Tones && uxQueueMessagesWaiting(_q);
     if (_voiceTried && !uxQueueMessagesWaiting(_q)) {   // its memory back, until the next message
-      _heapPeak = espk_heap_peak();
+      _heapPeak = say_heap_peak();
       if (_voiceRate) say_end();
       _voiceTried = false;
     }
@@ -232,15 +243,15 @@ void Speaker::sayText(const char* text) {
   if (!text[0]) return;
   if (!_voiceTried) {   // once per job: run() ends it
     _voiceTried = true;
-    // The engine wants about 45 KB, in pieces of up to 12, and does not take no for an answer.
-    bool room = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= 60000 &&
-                heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= 20000;
+    // The engine's memory, and some to spare for everyone else: espeak-ng does not take no for an answer.
+    bool room = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= VOICE_HEAP &&
+                heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= VOICE_BLOCK;
     if (!room) _noRoom++;
     _voiceRate = room ? say_begin() : 0;
   }
   if (_voiceRate != VOICE_RATE) return;   // the chime has already sounded
   rate(VOICE_RATE);
-  char part[132];
+  char part[VOICE_PIECE + 1];
   while (*text && !_hush) {
     while (*text == ' ') text++;
     const int cut = ui::speechCut(text, sizeof part - 1);

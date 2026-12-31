@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ALLOWED = {"Apache-2.0", "OFL-1.1", "BSD-2-Clause", "MIT"}
+ALLOWED = {"Apache-2.0", "OFL-1.1", "BSD-2-Clause", "MIT", "MIT-CMU"}
 
 # lock entry prefix -> (licence, name that must appear in NOTICE, licence text in the repo,
 #                       lock entry that holds that text verbatim, or None)
@@ -30,7 +30,8 @@ ASSETS = {
     "noto_emoji_ofl.txt": ("OFL-1.1", "Noto Color Emoji", "licenses/OFL-1.1-NotoEmoji.txt", "noto_emoji_ofl.txt"),
 }
 # Vendored in the tree, not fetched.
-VENDORED = [("fonts/spleen-*.bdf", "BSD-2-Clause", "Spleen", "fonts/LICENSE.spleen")]
+VENDORED = [("fonts/spleen-*.bdf", "BSD-2-Clause", "Spleen", "fonts/LICENSE.spleen"),
+            ("lib/flite-say/src/*.c", "MIT-CMU", "Flite", "lib/flite-say/COPYING")]
 # Copyleft code, kept to itself: only env:cardputer compiles it (see NOTICE).
 COPYLEFT = [("lib/espeak-ng/src", "GPL-3.0-or-later", "espeak-ng", "lib/espeak-ng/COPYING", "env:cardputer")]
 FORBIDDEN = re.compile(r"unifont", re.I)
@@ -101,7 +102,7 @@ def main():
 
     for b in dict.fromkeys(bad):                  # one report per problem, not per asset
         print("check-licenses:", b, file=sys.stderr)
-    print(f"check-licenses: {len(lock)} pinned assets and {len(VENDORED)} vendored font set(s) "
+    print(f"check-licenses: {len(lock)} pinned assets and {len(VENDORED)} vendored set(s) "
           f"{'FAILED' if bad else 'ok'}")
     sys.exit(1 if bad else 0)
 
