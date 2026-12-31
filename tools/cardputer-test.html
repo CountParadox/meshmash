@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cardputer test page</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1c2330;--dim:#667085;--line:#d9dde5;--go:#2458d3;--ok:#12805c;--bad:#c03a2b;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#10141c;--card:#1a202b;--ink:#e8ebf1;--dim:#98a2b3;--line:#303848;--go:#6c97ff;--ok:#4cc79b;--bad:#ff8375}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:24px;margin:0 0 4px}
+h2{font-size:17px;margin:0}
+p{margin:6px 0}
+.dim{color:var(--dim)}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0 18px;position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:1}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+button{cursor:pointer}
+button:hover:not(:disabled){border-color:var(--go)}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--go);border-color:var(--go);color:#fff}
+@media (prefers-color-scheme:dark){button.main{color:#0d1322}}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.card input.note{width:100%}
+.verdict{margin-top:auto;display:flex;gap:8px}
+.verdict button{flex:1;padding:6px}
+.verdict .ok[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}
+.verdict .bad[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:#fff}
+#state{font-weight:600}
+#state.on{color:var(--ok)}
+#state.err{color:var(--bad)}
+canvas{width:100%;max-width:480px;image-rendering:pixelated;border-radius:8px;background:#000}
+textarea{width:100%;min-height:170px;font:13px/1.4 ui-monospace,Consolas,monospace}
+section{margin-top:22px}
+</style>
+<main>
+<h1>Cardputer test page</h1>
+<p class="dim">Press a button, watch and listen to the Cardputer, then mark whether it worked. Nothing here sends a message over the air or adds one to your chats.</p>
+<div class="bar">
+  <button id="connect" class="main">Connect the Cardputer</button>
+  <span id="state" role="status">Not connected</span>
+</div>
+<div class="grid" id="tests"></div>
+<section class="card">
+  <h2>What's on its screen</h2>
+  <div class="row"><button class="cmd" id="shot">Take a picture</button><button id="saveShot" disabled>Save it</button></div>
+  <canvas id="screen" width="240" height="135" aria-label="The Cardputer's screen"></canvas>
+</section>
+<section class="card">
+  <h2>Report</h2>
+  <p class="dim">Your marks and notes, plus what the Cardputer answered. Copy it and paste it into the chat.</p>
+  <div class="row"><button id="copy" class="main">Copy the report</button><button class="cmd" data-c="stat;link;voice">Add its status</button></div>
+  <textarea id="report" readonly aria-label="Report"></textarea>
+</section>
+</main>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const TESTS = [
+  {id:"beep", name:"Beep and voice", ask:"Are they about equally loud, with the beep just under the voice?",
+   b:[["Beep","beep"],["Voice","say Hello, this is your Cardputer."],["Both, like a real message","msg Sam|Hello there"]]},
+  {id:"volume", name:"Volume", ask:"Does each step sound clearly different? 3 is where it starts.",
+   b:[1,2,3,4,5].map(n=>[String(n),"vol "+n])},
+  {id:"mute", name:"Mute", ask:"After Mute, does the pretend message stay silent, with a mute icon at the top?",
+   b:[["Mute","mute"],["Pretend message","msg Sam|Can you hear this?"],["Unmute","unmute"]]},
+  {id:"speak", name:"What it says", ask:"Off is only the beep, Who says the name, All reads the message too.",
+   b:[["Off","speak off"],["Who","speak who"],["All","speak all"],["Pretend message","msg Sam|The antenna is up and working"]]},
+  {id:"saver", name:"Screensaver", ask:"Does the clock drift around with the right time, date and unread count? Any key on the Cardputer should end it.",
+   b:[["Start it","saver on"],["Stop it","saver off"]]},
+  {id:"light", name:"Screensaver and a new message", ask:"Does a message alert you while the screensaver is on, as you've set it?",
+   b:[["Start it","saver on"],["Pretend message","msg Sam|Anyone home?"]]},
+  {id:"notify", name:"Channel alerts", chan:true, ask:"Set Notify me on that channel first. All: both alert. Mentions: only the second. None: neither.",
+   b:[["Ordinary message","chan {n}|Sam|Morning all"],["One that names you","chan {n}|Sam|@me are you there?"]]},
+  {id:"read", name:"Mark all as read", hand:true, ask:"On the Cardputer, press Ctrl+R, or choose the first row of the menu. Does the unread count clear?", b:[]},
+  {id:"keys", name:"Shortcuts page", hand:true, ask:"On the Cardputer, press Ctrl+H, or choose Shortcuts in the menu. Are the keys right?", b:[]},
+];
+const marks = {}, log = [];
+let port = null, writer = null, reader = null, buf = "", busy = false, waiter = null, connected = false;
+
+function setState(t, cls) { const s = $("#state"); s.textContent = t; s.className = cls || ""; }
+function enable(on) { connected = on; document.querySelectorAll(".cmd").forEach(b => b.disabled = !on); $("#connect").textContent = on ? "Disconnect" : "Connect the Cardputer"; }
+function stamp() { return new Date().toLocaleTimeString([], {hour12:false}); }
+
+function report() {
+  const l = ["Cardputer test report, " + new Date().toLocaleString()];
+  for (const t of TESTS) {
+    const m = marks[t.id] || {};
+    if (m.v || m.note) l.push(`- ${t.name}: ${m.v || "not marked"}${m.note ? " (" + m.note + ")" : ""}`);
+  }
+  if (l.length === 1) l.push("- nothing marked yet");
+  if (log.length) l.push("", "What the Cardputer answered:", ...log.slice(-60));
+  $("#report").value = l.join("\n");
+}
+
+function onLine(line) {
+  if (line.startsWith("SHOT ")) { draw(line); if (waiter) waiter("picture taken"); return; }
+  if (!line) return;
+  if (line.startsWith("[")) return;      // its own debug output
+  log.push(stamp() + "  " + line);
+  if (/Guru Meditation|Backtrace/.test(line)) setState("The Cardputer crashed and restarted. Copy the report.", "err");
+  report();
+  if (waiter) waiter(line);
+}
+
+async function readLoop() {
+  const dec = new TextDecoder();
+  while (port && port.readable) {
+    const r = reader = port.readable.getReader();
+    try {
+      for (;;) {
+        const {value, done} = await r.read();
+        if (done) break;
+        buf += dec.decode(value, {stream:true});
+        let i;
+        while ((i = buf.indexOf("\n")) >= 0) { onLine(buf.slice(0, i).replace(/\r$/, "")); buf = buf.slice(i + 1); }
+      }
+    } catch (e) { break; }
+    finally { reader = null; try { r.releaseLock(); } catch (e) {} }
+    if (!connected) break;
+  }
+}
+
+async function send(cmd) {
+  if (!writer) return;
+  while (busy) await new Promise(r => setTimeout(r, 40));
+  busy = true;
+  try {
+    log.push(stamp() + "  > " + cmd);
+    const answer = new Promise(res => { waiter = res; setTimeout(() => res(null), cmd === "shot" ? 9000 : 3000); });
+    await writer.write(new TextEncoder().encode(cmd + "\n"));
+    const a = await answer;
+    waiter = null;
+    if (a === null) { log.push("  no answer"); setState("No answer. Does it need newer firmware?", "err"); }
+    else if (a.startsWith("? ")) setState("It doesn't know that command. It needs newer firmware.", "err");
+    else if (!/crashed/.test($("#state").textContent)) setState("Connected", "on");
+    report();
+    return a;
+  } catch (e) { await close(); setState("The cable came out, or it restarted. Connect again.", "err"); }
+  finally { busy = false; }
+}
+
+async function open() {
+  try {
+    port = await navigator.serial.requestPort({filters:[{usbVendorId:0x303a}]});
+    await port.open({baudRate:115200, bufferSize:65536});
+    try { await port.setSignals({dataTerminalReady:false, requestToSend:false}); } catch (e) {}
+    writer = port.writable.getWriter();
+    enable(true);
+    setState("Connected", "on");
+    readLoop();
+    await send("stat");
+    await channels();
+  } catch (e) {
+    if (e.name === "NotFoundError") return setState("No device chosen");
+    await close();
+    setState("Couldn't open it. Another program may be using the port: close it and try again.", "err");
+  }
+}
+async function close() {
+  enable(false);
+  try { writer && writer.releaseLock(); } catch (e) {}
+  writer = null;
+  const p = port; port = null;
+  try { reader && await reader.cancel(); } catch (e) {}
+  await new Promise(r => setTimeout(r, 50));
+  try { p && await p.close(); } catch (e) {}
+}
+
+async function channels() {
+  const a = await send("chans"), sel = $("#chan");
+  if (!a || !a.startsWith("chans:")) return;
+  const keep = sel.value;
+  sel.replaceChildren(...[...a.matchAll(/(\d+)=(\w+)/g)].map(m => new Option(`Slot ${m[1]}, set to ${m[2]}`, m[1])));
+  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+}
+
+function draw(line) {
+  const [, pal, fb] = line.split(" ");
+  if (!fb || fb.length < 240 * 135) return;
+  const c = [];
+  for (let i = 0; i < 16; i++) { const v = parseInt(pal.substr(i * 4, 4), 16); c.push([(v >> 11) * 255 / 31, (v >> 5 & 63) * 255 / 63, (v & 31) * 255 / 31]); }
+  const x = $("#screen").getContext("2d"), im = x.createImageData(240, 135);
+  for (let i = 0; i < 240 * 135; i++) { const p = c[parseInt(fb[i], 16)]; im.data.set([p[0], p[1], p[2], 255], i * 4); }
+  x.putImageData(im, 0, 0);
+  $("#saveShot").disabled = false;
+}
+
+for (const t of TESTS) {
+  const d = document.createElement("div"); d.className = "card";
+  const h = document.createElement("h2"); h.textContent = t.name;
+  const p = document.createElement("p"); p.className = "dim"; p.textContent = t.ask;
+  d.append(h, p);
+  if (t.chan) {
+    const r = document.createElement("div"); r.className = "row";
+    const s = document.createElement("select"); s.id = "chan"; s.setAttribute("aria-label", "Channel"); s.append(new Option("Connect to list them", "0"));
+    const b = document.createElement("button"); b.className = "cmd"; b.textContent = "Refresh"; b.onclick = channels;
+    r.append(s, b); d.append(r);
+  }
+  if (t.b.length) {
+    const r = document.createElement("div"); r.className = "row";
+    for (const [label, cmd] of t.b) {
+      const b = document.createElement("button"); b.className = "cmd"; b.textContent = label;
+      b.onclick = () => send(cmd.replace("{n}", () => $("#chan").value));
+      r.append(b);
+    }
+    d.append(r);
+  }
+  const n = document.createElement("input"); n.className = "note"; n.placeholder = "Anything to add"; n.setAttribute("aria-label", "Note on " + t.name);
+  n.oninput = () => { (marks[t.id] ??= {}).note = n.value.trim(); report(); };
+  const v = document.createElement("div"); v.className = "verdict";
+  const bs = [["Works", "ok"], ["Doesn't", "bad"]].map(([label, cls]) => {
+    const b = document.createElement("button"); b.className = cls; b.textContent = label; b.setAttribute("aria-pressed", "false");
+    b.onclick = () => { const m = marks[t.id] ??= {}; const val = cls === "ok" ? "works" : "DOESN'T WORK"; m.v = m.v === val ? "" : val; bs.forEach(x => x.setAttribute("aria-pressed", String(!!m.v && x === b))); report(); };
+    return b;
+  });
+  v.append(...bs); d.append(n, v);
+  $("#tests").append(d);
+}
+document.querySelectorAll("[data-c]").forEach(b => b.onclick = async () => { for (const c of b.dataset.c.split(";")) await send(c); });
+$("#shot").onclick = () => send("shot");
+$("#saveShot").onclick = () => { const a = document.createElement("a"); a.href = $("#screen").toDataURL(); a.download = "cardputer-screen.png"; a.click(); };
+$("#connect").onclick = async () => { if (connected) { await close(); setState("Not connected"); } else open(); };
+$("#copy").onclick = async () => {
+  report(); const r = $("#report");
+  try { await navigator.clipboard.writeText(r.value); } catch (e) { r.select(); document.execCommand("copy"); }
+  $("#copy").textContent = "Copied"; setTimeout(() => $("#copy").textContent = "Copy the report", 1500);
+};
+enable(false);
+report();
+if (!("serial" in navigator)) { setState("Open this page in Chrome or Edge on a computer: this browser can't talk to USB devices.", "err"); $("#connect").disabled = true; }
+else navigator.serial.addEventListener("disconnect", async () => { if (connected) { await close(); setState("The Cardputer was unplugged or restarted. Connect again.", "err"); } });
+</script>
+</html>

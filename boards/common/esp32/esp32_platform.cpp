@@ -4,7 +4,9 @@
 #include <nvs.h>
 #if defined(BLE_PIN_CODE)
 #include <NimBLEDevice.h>
+#ifndef MC_REMOTE_ONLY
 #include "nimble_serial.h"
+#endif
 #endif
 #include "target.h"
 
