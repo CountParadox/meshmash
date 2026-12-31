@@ -13,7 +13,7 @@ Captured from the simulator; names and networks are example data.
 
 | Screensaver | Alerts per channel |
 |---|---|
-| ![A drifting clock with the date and unread count](screenshots/original-screensaver.png) | ![A channel's settings with Notify me set to mentions](screenshots/original-notify.png) |
+| ![A drifting clock with the date and the chats with unread messages](screenshots/original-screensaver.png) | ![A channel's settings with Notify me set to mentions](screenshots/original-notify.png) |
 | **Wi-Fi** | **Shortcuts** |
 | ![Choosing a Wi-Fi network](screenshots/original-wifi.png) | ![The list of keys](screenshots/original-shortcuts.png) |
 
@@ -38,9 +38,10 @@ Captured from the simulator; names and networks are example data.
   more of what makes words clear, quiet parts brought up, and never cut off.
 - Volume in five steps, mute from any screen, and one quiet beep after a sync
   instead of one for every message.
-- Screensaver: a clock that drifts around with the date and unread count, in
-  place of a dark screen. How soon it starts, and whether the screen then goes
-  off, are settings.
+- Screensaver: a clock that drifts around with the date, in place of a dark
+  screen, and up to three chats with unread messages and how many each has, the
+  newest first. How soon it starts, and whether the screen then goes off, are
+  settings.
 - Notify me, per channel: all, mentions or none. Only messages it lets through
   count as unread, on every badge and in mark all as read.
 - Mark all as read, and a Shortcuts page. Keys are named as printed on them.
@@ -215,7 +216,8 @@ and its louder voice.
 
 Only in the simulator and unit tests so far: recorded names, the text log and
 mentions still counted after a restart; of test build 10 asking again for an
-answer that got lost; and test build 11's brighter voice.
+answer that got lost; test build 11's brighter voice; and test build 12's
+unread chats on the screensaver.
 
 ## Limits
 

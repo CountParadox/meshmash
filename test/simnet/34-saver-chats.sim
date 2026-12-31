@@ -1,0 +1,103 @@
+# The screensaver names up to three chats with unread messages, the newest
+# first, how many each has, and how many more chats have some.
+# remote-only
+# voice
+node Dana 8
+as Dana advert
+wait 3000
+as Dana join #sydney
+as Dana join #trailcrew
+as Dana join #a-rather-long-name-here-ok
+as Dana join #four
+hold esc 900
+# Advertise, then join (the menu's cursor stays where it was)
+key menu
+key down 4
+key enter
+wait 2000
+hold esc 900
+key menu
+key up 3
+key enter
+key enter
+type sydney
+key enter
+wait 500
+hold esc 900
+key menu
+key enter
+key enter
+type trailcrew
+key enter
+wait 500
+hold esc 900
+key menu
+key enter
+key enter
+type a-rather-long-name-here-ok
+key enter
+wait 500
+hold esc 900
+key menu
+key enter
+key enter
+type four
+key enter
+wait 500
+hold esc 900
+expect channels 5
+wait 290000
+wait 12000
+expect saver 1
+expect saverline 1
+shot chats-none
+as Dana chan 1 one
+wait 3000
+as Dana chan 1 two
+wait 3000
+expect saver 1
+expect saverline 1 #sydney: 2 unread
+expect saverline 2
+shot chats-one
+as Dana dm Cardputer hello
+wait 3000
+expect saverline 1 Dana: 1 unread
+expect saverline 2 #sydney: 2 unread
+expect saverline 3
+shot chats-two
+as Dana chan 3 three
+wait 3000
+expect saverline 1 #a-rather-long-name-here-ok: 1 unread
+expect saverline 3 #sydney: 2 unread
+expect saverline 4
+shot chats-three
+as Dana chan 2 four
+wait 3000
+as Dana chan 4 five
+wait 3000
+expect saverline 1 #four: 1 unread
+expect saverline 2 #trailcrew: 1 unread
+expect saverline 3 #a-rather-long-name-here-ok: 1 unread
+expect saverline 4 +2 more
+expect saverline 5
+expect unread 6
+shot chats-more
+wait 60000
+shot chats-moved
+# With the node away there is a line for that too
+ble off
+wait 5000
+shot chats-away
+ble on
+wait 10000
+# Any key ends it; all read: only the clock again
+key enter
+wait 200
+key ctrl+r
+key y
+wait 300
+expect unread 0
+wait 302000
+expect saver 1
+expect saverline 1
+shot chats-read

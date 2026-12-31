@@ -32,6 +32,7 @@
 //   expect identity same|new      UI node key vs. before the last wipe
 //   expect screen on|off
 //   expect pinmode random|fixed   the Bluetooth PIN mode (a fresh device: random)
+//   expect saverline <n> [text]   the n-th line on what is unread on the screensaver (none if left out)
 //   expect sounds <n>          notification chimes played so far
 //   expect request idle|busy|ok|failed|timeout
 //   expect repeats <n>         repeats heard of the last message we sent in the open chat
@@ -509,6 +510,14 @@ private:
       std::string g = g_sound.said;
       while (!g.empty() && g.back() == ' ') g.pop_back();
       if (g != want) snprintf(err, n, "said '%s'", g.c_str());
+      return true;
+    }
+    if (!strcmp(what, "saverline")) {   // expect saverline <n> [text]: the screensaver's nth line on what is unread, none if left out
+      int used = 0;
+      sscanf(arg, "%*15s %*15s %n", &used);
+      char line[64] = "";
+      if (!_app || !_app->saverLine((int)want - 1, line, sizeof line)) line[0] = 0;
+      if (strcmp(line, used ? arg + used : "")) snprintf(err, n, "line %ld is '%s'", want, line);
       return true;
     }
     if (!strcmp(what, "file")) {   // expect file <path on the card> <text>: some line of it ends with the text

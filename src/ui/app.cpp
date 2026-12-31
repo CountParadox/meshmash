@@ -439,6 +439,7 @@ void App::lockNow() {
 void App::startSaver(uint32_t now) {
   _saver = true;
   _saverFrom = _saverMoved = now;
+  _sRev = _m.revision() - 1;
   uint8_t b = _m.prefs().brightness, low = b / 4 < 24 ? 24 : b / 4;
   _dimmed = false;
   _d.setBacklight(low < b ? low : b);
@@ -469,7 +470,31 @@ void App::saverStep(uint32_t now) {
   _dirty = true;
 }
 
-// The time in double size, the date, how many messages are unread, and the node if it is away.
+// Which conversations the `total` unread messages are in. What isn't in the chats list (its
+// contact is gone) counts as one more.
+void App::findUnread(unsigned total) {
+  _sRows = _sMore = 0;
+  unsigned seen = 0;
+  model::Thread t;
+  for (int i = 0; seen < total && _m.thread(i, t); i++) {
+    if (!t.unread) continue;
+    seen += t.unread;
+    if (_sRows == SAVER_ROWS) { _sMore++; continue; }
+    SaverRow& r = _sRow[_sRows++];
+    snprintf(r.name, sizeof r.name, "%s", t.title);
+    r.unread = t.unread;
+  }
+  if (seen < total) _sMore++;
+}
+
+bool App::saverLine(int i, char* out, int n) const {
+  if (i < _sRows) snprintf(out, n, "%s: %u unread", _sRow[i].name, _sRow[i].unread);
+  else if (i == _sRows && _sMore && _sRows) snprintf(out, n, "+%d more", _sMore);
+  else return false;
+  return true;
+}
+
+// The time in double size, the date, where messages are unread, and the node if it is away.
 void App::drawSaver() {
   static const uint8_t kCols[] = {C_ACCENT, C_OK, C_CHAT, C_WARN, C_TEXT};
   static const char* const kDay[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
@@ -487,17 +512,35 @@ void App::drawSaver() {
     snprintf(hm, sizeof hm, "--:--");
   }
   const unsigned unread = _m.unreadTotal();
-  if (unread) snprintf(line, sizeof line, "%u unread message%s", unread, unread == 1 ? "" : "s");
+  const uint32_t rev = _m.revision();
+  if (rev != _sRev) {   // not on every step: it goes through all the conversations
+    _sRev = rev;
+    findUnread(unread);
+  }
+  if (_sRows && _sMore) snprintf(line, sizeof line, "+%d more", _sMore);
+  else if (unread && !_sRows) snprintf(line, sizeof line, "%u unread message%s", unread, unread == 1 ? "" : "s");
   if (_m.mode() == model::Mode::Remote && !_m.link().synced) snprintf(node, sizeof node, "node not connected");
 
   const mc_font_t *big = &font_xlarge, *med = &font_large, *sm = &font_medium;
-  const int tw = Canvas::textWidth(hm, big) * 2, dw = Canvas::textWidth(date, med), lw = Canvas::textWidth(line, med),
+  // Smaller when there is much to say, so it still has room to wander.
+  const mc_font_t* lf = _sRows + (line[0] != 0) + (node[0] != 0) > 3 ? sm : med;
+  const int tw = Canvas::textWidth(hm, big) * 2, dw = Canvas::textWidth(date, med), lw = Canvas::textWidth(line, lf),
             nw = Canvas::textWidth(node, sm);
+  char count[SAVER_ROWS][16];
+  int nameW[SAVER_ROWS], rowW[SAVER_ROWS];
+  for (int i = 0; i < _sRows; i++) {
+    snprintf(count[i], sizeof count[i], ": %u unread", _sRow[i].unread);
+    const int cw = Canvas::textWidth(count[i], lf), w = Canvas::textWidth(_sRow[i].name, lf), room = Canvas::W - 24 - cw;
+    nameW[i] = w > room ? room / lf->width * lf->width : w;   // a long name is cut short
+    rowW[i] = nameW[i] + cw;
+  }
   _sw = tw;
   for (int w : {dw, lw, nw}) if (w > _sw) _sw = w;
+  for (int i = 0; i < _sRows; i++) if (rowW[i] > _sw) _sw = rowW[i];
   _sh = big->height * 2 - 8;   // the font's own margins, trimmed
   if (date[0]) _sh += med->height + 1;
-  if (line[0]) _sh += med->height + 1;
+  _sh += _sRows * (lf->height + 1);
+  if (line[0]) _sh += lf->height + 1;
   if (node[0]) _sh += sm->height + 1;
   // It grows and shrinks with what there is to say: stay on the screen.
   if (_sx > Canvas::W - _sw) _sx = Canvas::W - _sw;
@@ -515,7 +558,12 @@ void App::drawSaver() {
     y += f->height + 1;
   };
   row(date, med, dw, C_HTXT);
-  row(line, med, lw, C_BADGE);
+  for (int i = 0; i < _sRows; i++, y += lf->height + 1) {
+    const int x = _sx + (_sw - rowW[i]) / 2;
+    _c.text(x, y, _sRow[i].name, lf, C_TEXT, -1, nameW[i]);
+    _c.text(x + nameW[i], y, count[i], lf, C_BADGE);
+  }
+  row(line, lf, lw, C_BADGE);
   row(node, sm, nw, C_DIM);
 }
 

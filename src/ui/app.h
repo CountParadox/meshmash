@@ -131,6 +131,8 @@ public:
   // new message does (screen, light, chime, voice, as set), with nothing stored.
   void testSaver(bool on) { if (on) startSaver(_now); else { endSaver(); _lastInput = _now; } }
   bool saverOn() const { return _saver; }
+  // What the screensaver says is unread, a line each (for the simulator's scripts).
+  bool saverLine(int i, char* out, int n) const;
   // The light breathing as if a message waited, for up to 30 s.
   void testLight(bool on) { _lightTest = on ? (_now + 30000) | 1 : 0; }
   bool breathing() const { return _breathing; }
@@ -272,6 +274,13 @@ private:
   uint32_t _saverFrom = 0, _saverMoved = 0;
   int _sx = 20, _sy = 20, _sdx = 1, _sdy = 1, _sw = 0, _sh = 0;
   uint8_t _sCol = 0;
+  // On it: the conversations with unread messages, newest first, and how many more there are.
+  struct SaverRow { char name[model::NAME_LEN]; uint16_t unread; };
+  static constexpr int SAVER_ROWS = 3;
+  SaverRow _sRow[SAVER_ROWS];
+  int _sRows = 0, _sMore = 0;
+  uint32_t _sRev = 0;
+  void findUnread(unsigned total);
   bool _locked = false;
   void announce(unsigned count);   // speak of new messages
   void noteNew(unsigned count, uint32_t now);
