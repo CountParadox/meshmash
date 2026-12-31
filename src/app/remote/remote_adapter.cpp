@@ -1,4 +1,5 @@
 #include "app/remote/remote_adapter.h"
+#include "app/remote/stream_framer.h"
 #include <Arduino.h>
 #include <Utils.h>
 #include <helpers/BaseChatMesh.h>   // MAX_TEXT_LEN
@@ -152,12 +153,71 @@ void RemoteAdapter::begin(fs::FS& fs) {
   _rev++;
 }
 
+// The same node reached another way (Bluetooth, then Wi-Fi) has another
+// address: which identity was last behind an address, and its history.
+namespace {
+struct KnownNode {
+  uint8_t addr[6], key[6];
+  char tag[8];
+};
+constexpr int KNOWN_MAX = 16;
+const char* const kKnownFile = "/ui/nodes.bin";
+
+int loadKnown(fs::FS& fs, KnownNode* k) {
+  File f = fs.open(kKnownFile, "r");
+  int n = f ? (int)(f.read((uint8_t*)k, sizeof(KnownNode) * KNOWN_MAX) / sizeof(KnownNode)) : 0;
+  if (f) f.close();
+  for (int i = 0; i < n; i++) k[i].tag[sizeof k[i].tag - 1] = 0;
+  return n;
+}
+
+void defaultTag(const uint8_t* a, char tag[8]) { snprintf(tag, 8, "r%02x%02x%02x", a[2], a[1], a[0]); }
+}  // namespace
+
+void RemoteAdapter::nodeSeen(const uint8_t key[6]) {
+  if (!_peerSaved) return;
+  KnownNode k[KNOWN_MAX];
+  int n = loadKnown(*_fs, k), at = -1, twin = -1;
+  for (int i = 0; i < n; i++) {
+    if (!memcmp(k[i].addr, _peer.addr, 6)) at = i;
+    else if (!memcmp(k[i].key, key, 6)) twin = i;
+  }
+  if (at >= 0 && !memcmp(k[at].key, key, 6)) return;   // as before
+  KnownNode e;
+  memcpy(e.addr, _peer.addr, 6);
+  memcpy(e.key, key, 6);
+  if (at >= 0 && _peer.addrType != PEER_LAN) memcpy(e.tag, k[at].tag, sizeof e.tag);   // the same device, erased
+  else if (twin >= 0) memcpy(e.tag, k[twin].tag, sizeof e.tag);
+  else if (at >= 0) snprintf(e.tag, sizeof e.tag, "k%02x%02x%02x", key[0], key[1], key[2]);   // another node at that address now
+  else defaultTag(_peer.addr, e.tag);
+  if (at < 0) {
+    if (n == KNOWN_MAX) memmove(k, k + 1, sizeof(KnownNode) * --n);   // the oldest makes room
+    at = n++;
+  }
+  k[at] = e;
+  File f = _fs->open(kKnownFile, "w", true);
+  if (f) {
+    f.write((const uint8_t*)k, sizeof(KnownNode) * n);
+    f.close();
+  }
+  if (!strcmp(e.tag, _histTag)) return;
+  cp::DeviceInfo dev = _dev;
+  openHistory();   // with the cached contacts, until the node's own list comes
+  _dev = dev;
+  allocTables(_dev.maxContacts ? _dev.maxContacts : 100, _dev.maxChannels ? _dev.maxChannels : 8);
+  refreshBackupInfo();
+}
+
 // History and backups per node, named by its Bluetooth address: they stay
 // with the device even if it is erased and gets a new identity.
 void RemoteAdapter::openHistory() {
-  const uint8_t* a = _peer.addr;
   char tag[8];
-  snprintf(tag, sizeof tag, "r%02x%02x%02x", a[2], a[1], a[0]);
+  defaultTag(_peer.addr, tag);
+  {
+    KnownNode k[KNOWN_MAX];
+    for (int i = loadKnown(*_fs, k) - 1; i >= 0; i--)
+      if (!memcmp(k[i].addr, _peer.addr, 6)) memcpy(tag, k[i].tag, sizeof tag);
+  }
   if (!strcmp(tag, _histTag)) return;
   snprintf(_histTag, sizeof _histTag, "%s", tag);
   snprintf(_bkPath[0], sizeof _bkPath[0], "%s/remote-%s.bin", Backup::DIR, tag);
@@ -222,7 +282,41 @@ model::Link RemoteAdapter::link() const {
   l.rssi = _link.rssi();
   l.nodeBattMv = _nodeBattMv;
   snprintf(l.error, sizeof l.error, "%s", _link.lastError());
+  l.lan = _peerSaved && _peer.addrType == PEER_LAN;
   return l;
+}
+
+model::Wifi RemoteAdapter::wifi() const {
+  model::Wifi w{};
+  snprintf(w.ssid, sizeof w.ssid, "%s", _link.wifiSsid());
+  _link.wifiAddress(w.address, sizeof w.address);
+  w.up = _link.wifiUp();
+  if (!w.up) snprintf(w.error, sizeof w.error, "%s", _link.wifiError());
+  return w;
+}
+
+bool RemoteAdapter::wifiNetwork(int i, model::WifiNetwork& out) const {
+  WifiNet n;
+  if (!_link.wifiNet(i, n)) return false;
+  memcpy(out.ssid, n.ssid, sizeof out.ssid);
+  out.rssi = n.rssi;
+  out.open = n.open;
+  return true;
+}
+
+bool RemoteAdapter::connectHost(const char* host) {
+  Peer p{};
+  char h[sizeof p.name];
+  uint16_t port;
+  if (strlen(host) >= sizeof p.name || !parseHost(host, h, sizeof h, port)) return false;
+  snprintf(p.name, sizeof p.name, "%s", host);
+  p.addrType = PEER_LAN;
+  uint32_t v = 2166136261u;   // FNV-1a of the address typed
+  for (const char* c = host; *c; c++) v = (v ^ (uint8_t)(*c >= 'A' && *c <= 'Z' ? *c + 32 : *c)) * 16777619u;
+  for (int i = 0; i < 4; i++) p.addr[i] = (uint8_t)(v >> (8 * i));
+  p.addr[5] = PEER_LAN;
+  connectTo(p, 0);
+  return true;
 }
 
 void RemoteAdapter::scan(bool on) {
@@ -272,6 +366,9 @@ void RemoteAdapter::startSync() {
   _synced = false;
   uint8_t f[cp::MAX_FRAME];
   q(f, cp::encDeviceQuery(f), CK_SYNC_CHAIN);
+  // The clock now too: a full contact list can take half a minute.
+  f[0] = cp::GET_DEVICE_TIME;
+  q(f, 1);
 }
 
 void RemoteAdapter::syncMessages() {
@@ -284,8 +381,10 @@ void RemoteAdapter::loop() {
   _link.loop(ms);
   // Redraw on link changes (status, header icon) and new scan results.
   FrameLink::State st = _link.state();
-  int found = _link.scanCount();
-  if (st != _lastState || found != _lastFound) {
+  int found = _link.scanCount(), nets = _link.wifiCount();
+  if (st != _lastState || found != _lastFound || nets != _lastNets || _link.wifiUp() != _lastWifi) {
+    _lastNets = nets;
+    _lastWifi = _link.wifiUp();
     _lastState = st;
     _lastFound = found;
     _rev++;
@@ -348,6 +447,12 @@ void RemoteAdapter::onReply(uint8_t cmd, uint32_t cookie, const uint8_t* f, int 
       break;
     case cp::APP_START:
       if (code == cp::RC_SELF_INFO && cp::parseSelfInfo(f, len, _self)) {
+        if (cookie == CK_SYNC_CHAIN) {
+          uint8_t key[6];
+          memcpy(key, _self.key, 6);
+          nodeSeen(key);   // may open another history, and its cached self info
+          cp::parseSelfInfo(f, len, _self);
+        }
         _haveSelf = true;
         syncPrefs();
         if (cookie == CK_SYNC_CHAIN) q(out, cp::encGetContacts(out, 0), CK_SYNC_CHAIN);
@@ -901,6 +1006,7 @@ bool RemoteAdapter::channel(int i, model::Channel& out) const {
   snprintf(out.name, sizeof out.name, "%s", _chans[s].name);
   out.hashtag = _chans[s].name[0] == '#';
   out.muted = uiMuted(s);
+  out.notify = uiNotify(s);
   return true;
 }
 
@@ -915,7 +1021,7 @@ bool RemoteAdapter::joinPrivate(const char* name, const uint8_t psk[16]) {
   uint8_t f[cp::MAX_FRAME];
   if (!q(f, cp::encSetChannel(f, (uint8_t)s, name, psk))) return false;
   setSlot(s, name, psk);
-  setUiMuted(s, false);
+  setUiNotify(s, model::Notify::All);
   configChanged();
   _rev++;
   return true;
@@ -962,10 +1068,10 @@ bool RemoteAdapter::removeChannel(int i) {
   return true;
 }
 
-void RemoteAdapter::setMuted(int i, bool muted) {
+void RemoteAdapter::setNotify(int i, model::Notify n) {
   int s = slotOf(i);
   if (s < 0) return;
-  setUiMuted(s, muted);
+  setUiNotify(s, n);
   _rev++;
 }
 
@@ -1164,6 +1270,10 @@ void RemoteAdapter::setPrefs(const model::Prefs& p) {
   }
   // The GPS here is this device's own.
   if (p.gpsEnabled != _prefs.gpsEnabled) _plat.setGpsPower(p.gpsEnabled);
+  if (_synced && p.backupIdentity && !_ui.backupIdentity && !_havePrivKey) {   // wanted from now on: ask for it
+    f[0] = cp::EXPORT_PRIVATE_KEY;
+    q(f, 1);
+  }
   prefsToUi(p);
   _ui.remoteGps = p.gpsEnabled;
   saveUiPrefs();
@@ -1419,6 +1529,8 @@ void RemoteAdapter::factoryReset() {
   _msgs.wipe();
   _fs->remove("/ui/prefs.bin");
   _fs->remove(kPeerFile);
+  _fs->remove(kKnownFile);
+  _link.wifiForget();
   _plat.reboot();
 }
 

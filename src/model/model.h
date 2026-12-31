@@ -36,11 +36,15 @@ enum : uint8_t { TELEM_BATTERY = 1, TELEM_LOCATION = 2, TELEM_SENSORS = 4 };
 // Who may request a category: no one, contacts allowed one by one, everyone.
 enum class TelemMode : uint8_t { NoOne = 0, PerContact = 1, Everyone = 2 };
 
+// What a channel's new messages do: alert, alert only when they mention us, nothing.
+enum class Notify : uint8_t { All, Mentions, None };
+
 struct Channel {
   uint8_t idx;
   char name[NAME_LEN];
   bool hashtag;                   // "#name" (key derived from name) vs private PSK
-  bool muted;
+  bool muted;                     // its unread messages wait quietly (see Thread::muted)
+  Notify notify;
 };
 
 enum class ThreadKind : uint8_t { Direct, Channel };
@@ -59,7 +63,8 @@ struct Thread {
   uint32_t lastTs;
   uint16_t unread;
   bool favourite;
-  bool muted;
+  bool muted;                     // unread quietly: notify None, or Mentions with none unread
+  Notify notify;
 };
 
 enum class Delivery : uint8_t { None, Pending, Sent, Delivered, Failed };
@@ -196,6 +201,7 @@ struct Link {
   int8_t rssi;
   uint16_t nodeBattMv;
   char error[40];
+  bool lan;                       // over Wi-Fi; `peer` is its address
 };
 
 struct FoundNode {                // a scan result
@@ -203,8 +209,24 @@ struct FoundNode {                // a scan result
   int8_t rssi;
 };
 
+struct WifiNetwork {
+  char ssid[33];
+  int8_t rssi;
+  bool open;
+};
+
+struct Wifi {                     // this device on the local network
+  char ssid[33];                  // the remembered network ("" none)
+  char address[20];               // ours on it ("" while not connected)
+  bool up;
+  char error[40];                 // why it isn't
+};
+
 // What a new message does (besides the chime, which follows Prefs::sound).
 enum class NotifyMode : uint8_t { Led, Screen, Blank, ScreenLed };
+
+// What a new message has spoken aloud, on boards that can speak.
+enum class SpeakMode : uint8_t { Off, Who, All };
 
 struct Prefs {
   char nodeName[NAME_LEN];
@@ -239,6 +261,11 @@ struct Prefs {
   bool trackball;                 // boards with one: its rolls move (a worn one can be turned off)
   bool touchScrollNatural;        // touch boards: a drag moves the content with the finger (false: the
                                   // selection or view moves with it, as the arrow keys do)
+  bool screensaver;               // when idle: a moving clock, dimmed, instead of a dark screen
+  uint8_t saverOffMin;            // minutes of it before the screen goes off after all (0: never)
+  SpeakMode speak;                // boards that can speak: what is said of a new message
+  uint8_t volume;                 // 1 (quietest) .. 5
+  bool textLog;                   // also write each message as a line of text on the SD card
   bool lockOnTimeout;             // boards with an unlock button: when the screen times out, keys and
                                   // touch are ignored until it is pressed (a pocket can't type)
 };
@@ -321,7 +348,7 @@ public:
   virtual bool createPrivate(const char* name) = 0;      // random PSK
   virtual bool channelKey(int i, uint8_t psk[16]) const = 0;
   virtual bool removeChannel(int i) = 0;
-  virtual void setMuted(int i, bool muted) = 0;
+  virtual void setNotify(int i, Notify n) = 0;
 
   // Conversations, most recent first.
   virtual int threadCount() const = 0;
@@ -329,6 +356,7 @@ public:
   virtual int messageCount(ThreadId t) const = 0;
   virtual bool message(ThreadId t, int i, Message& out) const = 0;  // 0 = oldest kept
   virtual void markRead(ThreadId t) = 0;
+  virtual void markAllRead() = 0;                         // every conversation, muted and hidden ones too
   // Unread messages in `t`: true, with `readSeq` the seq of the last one read
   // (messages after it are new).
   virtual bool unreadSince(ThreadId t, uint32_t& readSeq) const { (void)t; (void)readSeq; return false; }
@@ -417,6 +445,15 @@ public:
   virtual bool found(int i, FoundNode& out) const { (void)i; (void)out; return false; }
   virtual bool connectFound(int i, uint32_t pin) { (void)i; (void)pin; return false; }
   virtual void reconnect() {}
+  // A node on the local network: join a Wi-Fi network, then the node's address.
+  virtual bool lanAvailable() const { return false; }
+  virtual Wifi wifi() const { return Wifi(); }
+  virtual void wifiScan() {}
+  virtual int wifiCount() const { return 0; }             // -1: searching
+  virtual bool wifiNetwork(int i, WifiNetwork& out) const { (void)i; (void)out; return false; }
+  virtual void wifiJoin(const char* ssid, const char* password) { (void)ssid; (void)password; }
+  virtual void wifiForget() {}
+  virtual bool connectHost(const char* host) { (void)host; return false; }   // false: not an address
   virtual void disconnect() {}
   virtual void forgetNode() {}
   virtual bool rebootNode() { return false; }

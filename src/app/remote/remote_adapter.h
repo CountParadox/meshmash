@@ -39,6 +39,14 @@ public:
   bool found(int i, model::FoundNode& out) const override;
   bool connectFound(int i, uint32_t pin) override;
   void reconnect() override;
+  bool lanAvailable() const override { return _link.hasLan(); }
+  model::Wifi wifi() const override;
+  void wifiScan() override { _link.wifiScan(); _rev++; }
+  int wifiCount() const override { return _link.wifiCount(); }
+  bool wifiNetwork(int i, model::WifiNetwork& out) const override;
+  void wifiJoin(const char* ssid, const char* password) override { _link.wifiJoin(ssid, password); _rev++; }
+  void wifiForget() override { _link.wifiForget(); _rev++; }
+  bool connectHost(const char* host) override;
   void disconnect() override { _link.disconnect(); _rev++; }
   void forgetNode() override { forgetPeer(); }
   // The node itself: restart it, or erase it (identity, contacts, channels).
@@ -64,7 +72,7 @@ public:
   bool createPrivate(const char* name) override;
   bool channelKey(int i, uint8_t psk[16]) const override;
   bool removeChannel(int i) override;
-  void setMuted(int i, bool muted) override;
+  void setNotify(int i, model::Notify n) override;
 
   bool send(model::ThreadId t, const char* text) override;
 
@@ -152,6 +160,7 @@ private:
   bool requestSent(const uint8_t* f, int len, ReqKind kind, int contact);
   void syncPrefs();
   void openHistory();
+  void nodeSeen(const uint8_t key[6]);   // the connected node's identity
   // This node's contacts, channels and self info on flash, so they show
   // before the link is up.
   void loadCache();
@@ -169,7 +178,8 @@ private:
   CompanionClient _client;
   bool _wasReady = false, _synced = false;
   FrameLink::State _lastState = FrameLink::State::Idle;
-  int _lastFound = 0;
+  int _lastFound = 0, _lastNets = 0;
+  bool _lastWifi = false;
   cp::DeviceInfo _dev{};
   cp::SelfInfo _self{};
   bool _haveSelf = false;

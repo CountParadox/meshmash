@@ -12,6 +12,15 @@ struct Peer {                 // a node found by a scan, or the saved one
   uint8_t addrType;
   int8_t rssi;
 };
+// addrType of a node reached over Wi-Fi: `name` is its address as typed
+// ("192.168.1.20", "node.local:5000") and `addr` only tells it apart.
+static constexpr uint8_t PEER_LAN = 0x7E;
+
+struct WifiNet {              // a Wi-Fi network in range
+  char ssid[33];
+  int8_t rssi;
+  bool open;                  // no password
+};
 
 class FrameLink {
 public:
@@ -39,6 +48,18 @@ public:
   virtual int8_t rssi() const { return 0; }
   // Why the last connection attempt failed ("" if it didn't).
   virtual const char* lastError() const { return ""; }
+
+  // Wi-Fi, for nodes on the local network (a link without it has none of this).
+  virtual bool hasLan() const { return false; }
+  virtual void wifiScan() {}
+  virtual int wifiCount() const { return 0; }            // -1: searching
+  virtual bool wifiNet(int i, WifiNet& out) const { (void)i; (void)out; return false; }
+  virtual void wifiJoin(const char* ssid, const char* password) { (void)ssid; (void)password; }   // and remember it
+  virtual void wifiForget() {}
+  virtual const char* wifiSsid() const { return ""; }    // the remembered network
+  virtual bool wifiUp() const { return false; }
+  virtual const char* wifiError() const { return ""; }   // why the last try failed
+  virtual void wifiAddress(char* out, int n) const { if (n) out[0] = 0; }   // ours on it, "" while not
 };
 
 }  // namespace app

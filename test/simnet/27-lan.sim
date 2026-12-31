@@ -1,0 +1,75 @@
+# The original Cardputer: the same node over Wi-Fi instead of Bluetooth. Its
+# conversations stay, the network is remembered, and it reconnects.
+# remote-only
+# voice
+node Bob 7.5
+as Bob advert
+wait 3000
+key menu
+key down 4
+key enter
+wait 2000
+hold esc 900
+as Bob dm Cardputer over bluetooth
+wait 4000
+expect linked 1
+expect threads 1
+# Menu > Remote node > Connect over Wi-Fi
+key menu
+key down 4
+key enter
+key down
+shot lan-remote
+key enter
+shot lan-none
+key enter
+wait 500
+shot lan-searching
+wait 2000
+shot lan-networks
+# A wrong password, then the right one
+key enter
+type nottheone
+key enter
+wait 500
+shot lan-refused
+key enter
+wait 2000
+key enter
+type correct horse
+shot lan-password
+key enter
+wait 500
+shot lan-joined
+# The address: the network's start is filled in
+key down
+key enter
+shot lan-address
+type 99
+key enter
+wait 1000
+expect linked 0
+shot lan-no-answer
+key enter
+key down
+key enter
+key bksp 2
+type 20
+key enter
+wait 6000
+expect linked 1
+shot lan-linked
+hold esc 900
+shot lan-home
+expect threads 1
+expect contacts 1
+expect lastmsg over bluetooth
+as Bob dm Cardputer over wifi
+wait 4000
+expect lastmsg over wifi
+expect threads 1
+expect unread 2
+reboot
+wait 8000
+expect linked 1
+expect lastmsg over wifi
