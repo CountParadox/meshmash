@@ -179,4 +179,22 @@ void spokenMessage(Spoken& s, const model::MeshModel& m, model::ThreadId t, cons
   addText(s, text);
 }
 
+int speechCut(const char* text, int max) {
+  int n = 0;
+  for (int w = 0; text[n] && n < max; n++) {
+    const uint8_t c = (uint8_t)text[n];
+    w += isdigit(c) ? 9 : isupper(c) ? 3 : c < 0x80 && ispunct(c) && !strchr(".,;:!?'\"-", c) ? 8 : 1;
+    if (n && w > 130) break;
+  }
+  if (!text[n]) return n;
+  int cut = 0;
+  for (int i = 30; i < n; i++)
+    if (strchr(".!?;,", text[i]) && text[i + 1] == ' ') cut = i + 1;
+  for (int i = n; i > 0 && !cut; i--)
+    if (text[i] == ' ') cut = i;
+  if (cut) return cut;
+  while (n > 1 && ((uint8_t)text[n] & 0xC0) == 0x80) n--;   // not inside a UTF-8 character
+  return n;
+}
+
 }  // namespace ui

@@ -64,6 +64,7 @@ private:
   void run();
   bool speakerOn();
   void tones(const hal::Tone* t, int n);
+  void pause(int ms);
   void speech(const Speech& s);
   void sayText(const char* text);
   bool playClip(const char* path);

@@ -1,4 +1,5 @@
 #include "speaker.h"
+#include "ui/speech.h"
 #include <driver/i2s.h>
 #include <math.h>
 #include <esp_heap_caps.h>
@@ -15,6 +16,7 @@ static size_t espk_heap_peak() { return 0; }
 static constexpr i2s_port_t PORT = I2S_NUM_1;
 static constexpr i2s_port_t MIC_PORT = I2S_NUM_0;   // the only one that can read a PDM microphone
 static constexpr int VOICE_RATE = 22050;
+static constexpr int PAUSE_MS = 450;
 static constexpr int TONE_LEVEL = 4000;   // of 32767: about 3 dB under the voice's loud syllables, A-weighted
 static constexpr int DMA_FRAMES = 256, DMA_BUFS = 6;
 static constexpr int CLIP_RATE = 8000, CLIP_MAX_MS = 2200;
@@ -39,7 +41,7 @@ bool Speaker::begin(fs::FS* (*card)()) {
   i2s_stop(PORT);
   _q = xQueueCreate(6, sizeof(Job));
   // Behind Bluetooth and the screen: speech is made faster than it plays.
-  _ok = _q && xTaskCreatePinnedToCore(taskMain, "speaker", 12288, this, 1, &_task, 0) == pdPASS;
+  _ok = _q && xTaskCreatePinnedToCore(taskMain, "speaker", 9216, this, 1, &_task, 0) == pdPASS;
   return _ok;
 }
 
@@ -128,6 +130,7 @@ void Speaker::taskMain(void* self) { ((Speaker*)self)->run(); }
 
 void Speaker::run() {
   Job j;
+  bool afterTones = false;   // tones just played, with nothing between
   for (;;) {
     if (xQueueReceive(_q, &j, portMAX_DELAY) != pdTRUE) continue;
     _busy = true;
@@ -135,7 +138,11 @@ void Speaker::run() {
     i2s_start(PORT);
     switch (j.kind) {
       case Kind::Tones: tones(j.t, j.n); break;
-      case Kind::Speech: speech(*j.s); free(j.s); break;
+      case Kind::Speech:
+        if (afterTones) pause(PAUSE_MS);   // the chime rings out before the voice
+        speech(*j.s);
+        free(j.s);
+        break;
       case Kind::Record: {
         static const hal::Tone kBeep[] = {{1200, 90}};
         tones(kBeep, 1);
@@ -145,6 +152,7 @@ void Speaker::run() {
         break;
       }
     }
+    afterTones = j.kind == Kind::Tones && uxQueueMessagesWaiting(_q);
     if (_voiceTried && !uxQueueMessagesWaiting(_q)) {   // its memory back, until the next message
       _heapPeak = espk_heap_peak();
       if (_voiceRate) say_end();
@@ -183,6 +191,12 @@ bool Speaker::write(const int16_t* mono, int n) {
   return true;
 }
 
+void Speaker::pause(int ms) {
+  int16_t quiet[64] = {};
+  for (int n = _rate * ms / 1000; n > 0; n -= 64)
+    if (!write(quiet, n < 64 ? n : 64)) return;
+}
+
 void Speaker::tones(const hal::Tone* t, int n) {
   rate(VOICE_RATE);
   int16_t buf[64];
@@ -218,8 +232,8 @@ void Speaker::sayText(const char* text) {
   if (!text[0]) return;
   if (!_voiceTried) {   // once per job: run() ends it
     _voiceTried = true;
-    // The engine wants about 60 KB, in pieces of up to 12, and does not take no for an answer.
-    bool room = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= 72000 &&
+    // The engine wants about 45 KB, in pieces of up to 12, and does not take no for an answer.
+    bool room = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= 60000 &&
                 heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= 20000;
     if (!room) _noRoom++;
     _voiceRate = room ? say_begin() : 0;
@@ -229,19 +243,7 @@ void Speaker::sayText(const char* text) {
   char part[132];
   while (*text && !_hush) {
     while (*text == ' ') text++;
-    int n = (int)strlen(text), cut = n;
-    if (n >= (int)sizeof part) {
-      cut = 0;
-      for (int i = 40; i < (int)sizeof part - 1; i++)
-        if (strchr(".!?;,", text[i]) && text[i + 1] == ' ') cut = i + 1;
-      if (!cut)
-        for (int i = (int)sizeof part - 2; i > 0 && !cut; i--)
-          if (text[i] == ' ') cut = i;
-      if (!cut) {
-        cut = sizeof part - 1;
-        while (cut > 1 && ((uint8_t)text[cut] & 0xC0) == 0x80) cut--;   // not inside a UTF-8 character
-      }
-    }
+    const int cut = ui::speechCut(text, sizeof part - 1);
     memcpy(part, text, cut);
     part[cut] = 0;
     text += cut;
@@ -361,7 +363,6 @@ void Speaker::recordClip(const char* path) {
       }
       for (int i = 0; i < nw; i++)
         if (w[i] > loud * .08f) { if (first < 0) first = i; last = i; }
-      Serial.printf("mic: channel %d, %d samples, peak %d, loudest %d, speech %d-%d ms\n", ch, n, peak, (int)loud, first * 20, last * 20);
       if (loud < 60 || first < 0) {
         result = Rec::Quiet;
       } else {

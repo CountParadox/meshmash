@@ -43,6 +43,19 @@ def lines(p, secs, want=None):
             out(time.strftime("%H:%M:%S  ") + l)
             if want and want(l): return l
 
+# What each command answers. An answer that comes late is printed, but not
+# taken for the next command's.
+ANSWERS = {"stat": "stat:", "link": "link:", "voice": "voice:", "chans": "chans:", "saver": "ok: screensaver", "vol": "ok: volume",
+           "mute": "ok: sound", "unmute": "ok: sound", "speak": "ok", "msg": "ok", "chan": "ok", "beep": "ok", "say": "ok"}
+
+def ask(p, c):
+    want = ANSWERS.get(c.split(" ")[0])
+    def right(l): return l.startswith("? ") or (l.startswith(want) if want else not l.startswith("["))
+    send(p, c)
+    if lines(p, 2.5, right): return
+    send(p, "stat")   # firmware before test 6 can hold an answer back until it prints more
+    if not lines(p, 1.5, right): out("no answer to: " + c)
+
 def send(p, c): p.write((c + "\n").encode()); p.flush()
 
 p = serial.Serial(); p.port = sys.argv[1]; p.baudrate = 115200; p.timeout = 0.1; p.dtr = False; p.rts = False
@@ -52,7 +65,8 @@ for a in sys.argv[2:]:
     if k == "listen": lines(p, float(v or 10))
     elif k == "shot":
         send(p, "shot"); l = lines(p, 8)
-        if not l: out("no screenshot"); continue
+        if not l: send(p, "stat"); l = lines(p, 2)
+        if not l or not l.startswith("SHOT "): out("no screenshot"); continue
         _, pal, fb = l.split(" ")
         cols = []
         for i in range(16):
@@ -71,5 +85,5 @@ for a in sys.argv[2:]:
             try: p.open(); break
             except Exception: pass
     else:
-        send(p, a); lines(p, 2.5, lambda l: not l.startswith("["))
+        ask(p, a)
 p.close()

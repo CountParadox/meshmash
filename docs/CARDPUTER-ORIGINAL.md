@@ -40,7 +40,8 @@ Captured from the simulator; names and networks are example data.
   place of a dark screen. How soon it starts, and whether the screen then goes
   off, are settings.
 - Notify me, per channel: all, mentions or none.
-- Mark all as read, and a Shortcuts page.
+- Mark all as read, and a Shortcuts page. Its question counts messages in quiet
+  channels apart from the ones in the unread count.
 - The clock is set as soon as the node connects, not after a long contact list.
 
 **Wi-Fi** (`src/app/remote/stream_framer.h`, `boards/common/esp32/lan_link.*`)
@@ -52,14 +53,20 @@ Captured from the simulator; names and networks are example data.
 **Tweaks for a board without PSRAM**
 
 - The speech engine reads its data from flash, uses smaller buffers and gives
-  all of its memory back after each message. It needs about 60 KB while
+  all of its memory back after each message. It needs about 45 KB while
   speaking. Without that much free, you hear only the chime.
+- The node's contacts take 96 bytes each instead of 148
+  (`src/app/remote/contact_table.h`): few routes need the 64 bytes a contact
+  has for one.
 - Bluetooth and Wi-Fi aren't both started unless you're choosing a node.
   Switching from Bluetooth to Wi-Fi restarts the Cardputer once.
 - The display lets go of its SPI bus after every write. Arduino's change of CPU
   speed waits for each SPI bus to be free, so holding the bus froze the device
   as soon as the screensaver started or the screen went off.
 - A watchdog restarts the device if its main loop stands still for 30 seconds.
+- What it prints over USB is written straight to the port
+  (`boards/cardputer/usb_out.*`). The Arduino core's Serial sometimes held an
+  answer back or lost part of it.
 - `scanf` is not stubbed out in this build, as it is in the others: the speech
   engine needs it.
 
@@ -133,18 +140,21 @@ waiting for a message. Pretend messages are never stored or sent.
 
 On an original Cardputer, with a node holding 350 contacts: starting up,
 keyboard, display, SD card, Bluetooth pairing and reconnecting, connecting over
-Wi-Fi, sync, the clock, battery reading, beep and speech.
+Wi-Fi, sync, the clock, battery reading, beep and speech, volume steps, mute,
+per channel alerts, mark all as read, the Shortcuts page and the screensaver.
+The first test builds froze when the screensaver started; since test build 5 it
+has gone on and off dozens of times without that.
 
-Only in the simulator and unit tests so far: per channel alerts, mark all as
-read, the Shortcuts page, volume steps, recorded names and the text log. The
-screensaver froze the first test builds on the device (see below); the fix
-hasn't been confirmed there yet.
+Only in the simulator and unit tests so far: recorded names, the text log, and
+what is new in test build 6: the pause between beep and voice, the count in
+mark all as read, the smaller memory use and the USB output.
 
 ## Limits
 
 - The first 16 channels of the node are shown.
-- With 350 contacts loaded, about 15 to 20 KB of memory is left while it
-  speaks.
+- Memory is tight while it speaks. Test build 5 had 16 KB left with 350
+  contacts, over Wi-Fi. Build 6 needs about 35 KB less, not yet measured on the
+  device.
 - The infrared LED and the Grove port aren't used.
 - The phone app and the Cardputer can't use one node over Wi-Fi together:
   the node serves whichever connected last.

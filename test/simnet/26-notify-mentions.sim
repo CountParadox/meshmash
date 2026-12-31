@@ -31,6 +31,10 @@ as Kim chan 0 and more talk
 wait 4000
 expect sounds 2
 expect unread 1
+key ctrl+r
+wait 100
+shot notify-markall
+key n
 # Read: nothing waits, and the next plain one is quiet again.
 key right 3
 key enter

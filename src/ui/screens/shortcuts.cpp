@@ -102,8 +102,12 @@ void askMarkAllRead(App& a) {
     if (a.m().channel(i, ch)) n += a.m().unreadIn({model::ThreadKind::Channel, ch.idx});
   for (int i = 0, c = a.m().contactCount(); i < c; i++) n += a.m().unreadIn({model::ThreadKind::Direct, (uint16_t)i});
   if (!n) { a.toast("Nothing unread", C_DIM); return; }
-  static char q[48];
-  snprintf(q, sizeof q, n == 1 ? "Mark 1 message as read?" : "Mark all %u messages as read?", n);
+  // The count at the top leaves out chats set not to alert: say where the rest is.
+  const unsigned top = a.m().unreadTotal();
+  static char q[64];
+  if (top >= n) snprintf(q, sizeof q, n == 1 ? "Mark 1 message as read?" : "Mark all %u messages as read?", n);
+  else if (!top) snprintf(q, sizeof q, "Mark %u in quiet channels as read?", n);
+  else snprintf(q, sizeof q, "Mark %u as read, and %u more in quiet channels?", top, n - top);
   a.confirm(q, [](App& app, int) {
     app.m().markAllRead();
     app.unreadSettled();

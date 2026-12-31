@@ -27,4 +27,10 @@ void spokenPreview(Spoken& s, const model::MeshModel& m, const model::Thread& t,
 // One message read out: "Fin says: ...", "You said: ...".
 void spokenMessage(Spoken& s, const model::MeshModel& m, model::ThreadId t, const char* sender, const char* text, bool outgoing);
 
+// How many bytes of `text` to give the engine at once, at most `max`: it holds
+// a short clause, so a long text goes in pieces, cut after punctuation or
+// between words. Digits, symbols and capitals count for more, being read as
+// words or letter by letter.
+int speechCut(const char* text, int max);
+
 }  // namespace ui

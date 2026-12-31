@@ -15,6 +15,7 @@
 #include "esp32_platform.h"
 #include "cardputer_idle.h"
 #include "speaker.h"
+#include "usb_out.h"
 #include "ws2812_led.h"
 #include "lan_link.h"
 #include "target.h"
@@ -42,7 +43,6 @@ alignas(ui::App) static uint8_t ui_storage[sizeof(ui::App)];
 static ui::App* ui_app = nullptr;
 
 void setup() {
-  Serial.setTxBufferSize(1024);   // the default loses the start of lines
   Serial.begin(115200);
   board.begin();
   display.begin();
@@ -64,11 +64,11 @@ void setup() {
     speaker.play(t, 3);
   };
   // One status line for bring-up (no keys, names or addresses).
-  Serial.printf("meshmash %s (original Cardputer): flash fs %s, speaker %s, sd %s, heap %u (min %u)\n", MC_UI_VERSION,
+  usb.printf("meshmash %s (original Cardputer): flash fs %s, speaker %s, sd %s, heap %u (min %u)\n", MC_UI_VERSION,
                 fs_ok ? "ok" : "MISSING", speakerOk ? "ok" : "MISSING", platform.sd() ? "yes" : "no",
                 (unsigned)platform.heapFree(), (unsigned)platform.heapMin());
   // 1 power on, 3 restart, 4 crash, 5-7 a watchdog: loop() stood still.
-  Serial.printf("reset reason %d\n", (int)esp_reset_reason());
+  usb.printf("reset reason %d\n", (int)esp_reset_reason());
   esp_task_wdt_init(30, true);   // long, for a card or flash that takes its time
   enableLoopWDT();
 }

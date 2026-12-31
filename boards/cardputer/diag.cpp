@@ -6,6 +6,7 @@
 #include "esp32_platform.h"
 #include "target.h"
 #include "speaker.h"
+#include "usb_out.h"
 #include "app/mention.h"
 
 void (*g_diagBeep)() = nullptr;
@@ -19,21 +20,21 @@ static void pretend(char* c, ui::App& app) {
   model::Thread t{};
   char* p = strchr(c, ' ') + 1;
   char* bar = strchr(p, '|');
-  if (!bar) { Serial.println("? msg <name>|<text> | chan <slot>|<name>|<text>"); return; }
+  if (!bar) { usb.println("? msg <name>|<text> | chan <slot>|<name>|<text>"); return; }
   *bar = 0;
   if (c[0] == 'm') {
     t.id = {model::ThreadKind::Direct, 0};
     t.type = model::NodeType::Chat;
     snprintf(t.title, sizeof t.title, "%s", p);
     app.testMessage(t, bar + 1);
-    Serial.println("ok: alerted");
+    usb.println("ok: alerted");
     return;
   }
   model::Channel ch;
   bool found = false;
   for (int i = 0, n = app.m().channelCount(); i < n && !found; i++) found = app.m().channel(i, ch) && ch.idx == atoi(p);
   char* bar2 = strchr(bar + 1, '|');
-  if (!found || !bar2) { Serial.println(found ? "? chan <slot>|<name>|<text>" : "? no such channel: see chans"); return; }
+  if (!found || !bar2) { usb.println(found ? "? chan <slot>|<name>|<text>" : "? no such channel: see chans"); return; }
   *bar2 = 0;
   char text[260];
   const char *said = bar2 + 1, *me = strstr(said, "@me");   // "@me": the node's own name, whatever it is
@@ -46,12 +47,12 @@ static void pretend(char* c, ui::App& app) {
   t.id = {model::ThreadKind::Channel, ch.idx};
   snprintf(t.title, sizeof t.title, "%s", ch.name);
   if (alerts) app.testMessage(t, text);
-  Serial.printf("ok: %s, names you: %s\n", alerts ? "alerted" : "quiet", named ? "yes" : "no");
+  usb.printf("ok: %s, names you: %s\n", alerts ? "alerted" : "quiet", named ? "yes" : "no");
 }
 
 static void run(char* c, ui::App& app, St7789Display& d, MatrixKeyboard& k, Esp32Platform& p) {
   if (!strcmp(c, "stat")) {
-    Serial.printf("stat: up %lu s, sd %s, heap %u (min %u, block %u), asleep %d locked %d, batt %u mV, keys %lu, contacts %d channels %d unread %u\n",
+    usb.printf("stat: up %lu s, sd %s, heap %u (min %u, block %u), asleep %d locked %d, batt %u mV, keys %lu, contacts %d channels %d unread %u\n",
                   (unsigned long)(millis() / 1000), p.sd() ? "yes" : "no", (unsigned)p.heapFree(), (unsigned)p.heapMin(),
                   (unsigned)p.heapMaxBlock(), app.asleep(), app.locked(), board.getBattMilliVolts(), (unsigned long)k.presses(),
                   app.m().contactCount(), app.m().channelCount(), app.m().unreadTotal());
@@ -59,89 +60,89 @@ static void run(char* c, ui::App& app, St7789Display& d, MatrixKeyboard& k, Esp3
     static const char* const kS[] = {"idle", "scanning", "connecting", "pairing", "ready", "lost"};
     model::Link l = app.m().link();
     model::Wifi w = app.m().wifi();
-    Serial.printf("link: %s over %s, saved %d, synced %d, rssi %d, node battery %u mV, found %d, error \"%s\", wifi network %s %s, clock %lu\n", kS[(int)l.state % 6], l.lan ? "wi-fi" : "bluetooth",
+    usb.printf("link: %s over %s, saved %d, synced %d, rssi %d, node battery %u mV, found %d, error \"%s\", wifi network %s %s, clock %lu\n", kS[(int)l.state % 6], l.lan ? "wi-fi" : "bluetooth",
                   l.saved, l.synced, l.rssi, l.nodeBattMv, app.m().foundCount(), l.error,
                   w.ssid[0] ? "chosen" : "none", w.up ? "up" : "down", (unsigned long)app.m().now());
   } else if (!strcmp(c, "voice")) {
     Speaker& s = *(Speaker*)app.sound();
-    Serial.printf("voice: rate %d, first sound after %lu ms, %lu ms of speech in %lu ms, stack free %lu, engine heap %lu, no room %lu, recording %d\n", s.voiceRate(),
+    usb.printf("voice: rate %d, first sound after %lu ms, %lu ms of speech in %lu ms, stack free %lu, engine heap %lu, no room %lu, recording %d\n", s.voiceRate(),
                   (unsigned long)s.firstSoundMs(), (unsigned long)s.speechAudioMs(), (unsigned long)s.speechMs(),
                   (unsigned long)s.stackFree(), (unsigned long)s.voiceHeap(), (unsigned long)s.noRoom(), (int)s.recState());
   } else if (!strncmp(c, "say ", 4)) {
     app.sound()->say("", "", c + 4, "");
-    Serial.println("ok");
+    usb.println("ok");
   } else if (!strcmp(c, "mictest")) {
-    Serial.println(app.sound()->canRecord() && app.sound()->record("test") ? "ok" : "no card, or busy");
+    usb.println(app.sound()->canRecord() && app.sound()->record("test") ? "ok" : "no card, or busy");
   } else if (!strcmp(c, "micplay")) {
     app.sound()->say("You said", "test", "nothing", "");
-    Serial.println("ok");
+    usb.println("ok");
   } else if (!strcmp(c, "beep")) {
     if (g_diagBeep) g_diagBeep();
-    Serial.println(g_diagBeep ? "ok" : "no speaker");
+    usb.println(g_diagBeep ? "ok" : "no speaker");
   } else if (!strcmp(c, "saver") || !strcmp(c, "saver on") || !strcmp(c, "saver off")) {
     app.testSaver(strcmp(c, "saver off") != 0);
-    Serial.printf("ok: screensaver %s, %u unread\n", app.saverOn() ? "on" : "off", app.m().unreadTotal());
+    usb.printf("ok: screensaver %s, %u unread\n", app.saverOn() ? "on" : "off", app.m().unreadTotal());
   } else if (!strncmp(c, "vol ", 4)) {
     app.testVolume((uint8_t)atoi(c + 4));
     if (g_diagBeep) g_diagBeep();
-    Serial.printf("ok: volume %u of 5\n", app.m().prefs().volume);
+    usb.printf("ok: volume %u of 5\n", app.m().prefs().volume);
   } else if (!strcmp(c, "mute") || !strcmp(c, "unmute")) {
     model::Prefs pr = app.m().prefs();
     pr.sound = c[0] == 'u';
     app.m().setPrefs(pr);
     if (!pr.sound) app.sound()->hush();
     app.invalidate();
-    Serial.printf("ok: sound %s\n", pr.sound ? "on" : "muted");
+    usb.printf("ok: sound %s\n", pr.sound ? "on" : "muted");
   } else if (!strcmp(c, "speak off") || !strcmp(c, "speak who") || !strcmp(c, "speak all")) {
     model::Prefs pr = app.m().prefs();
     pr.speak = c[6] == 'o' ? model::SpeakMode::Off : c[6] == 'w' ? model::SpeakMode::Who : model::SpeakMode::All;
     app.m().setPrefs(pr);
-    Serial.println("ok");
+    usb.println("ok");
   } else if (!strncmp(c, "msg ", 4) || !strncmp(c, "chan ", 5)) {
     pretend(c, app);
   } else if (!strcmp(c, "chans")) {
     // Slots and their alerts, without the names.
     static const char* const kN[] = {"all", "mentions", "none"};
     model::Channel ch;
-    Serial.print("chans:");
+    usb.print("chans:");
     for (int i = 0, n = app.m().channelCount(); i < n; i++)
-      if (app.m().channel(i, ch)) Serial.printf(" %u=%s", ch.idx, kN[(int)ch.notify % 3]);
-    Serial.println();
+      if (app.m().channel(i, ch)) usb.printf(" %u=%s", ch.idx, kN[(int)ch.notify % 3]);
+    usb.println();
   } else if (!strncmp(c, "bl ", 3)) {
     d.backlightRaw(!strcmp(c + 3, "gpio") ? -1 : atoi(c + 3));
-    Serial.println("ok");
+    usb.println("ok");
   } else if (!strncmp(c, "fill ", 5)) {
     uint32_t rgb = strtoul(c + 5, nullptr, 16);
     uint16_t v = (uint16_t)(((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F));
     uint16_t row[240];
     for (auto& px : row) px = (uint16_t)((v >> 8) | (v << 8));
     for (int y = 0; y < 135; y++) d.pushRows(y, 1, row);
-    Serial.println("ok");
+    usb.println("ok");
   } else if (!strcmp(c, "init")) {
     d.reinit();
     app.wake();
     app.invalidate();
-    Serial.println("ok");
+    usb.println("ok");
   } else if (!strcmp(c, "shot")) {
-    Serial.print("SHOT ");
-    for (int i = 0; i < 16; i++) Serial.printf("%04x", app.theme().pal[i]);
-    Serial.print(' ');
+    usb.print("SHOT ");
+    for (int i = 0; i < 16; i++) usb.printf("%04x", app.theme().pal[i]);
+    usb.print(' ');
     const uint8_t* fb = app.canvas().raw();
-    for (int i = 0; i < 240 / 2 * 135; i++) Serial.printf("%02x", fb[i]);
-    Serial.println();
+    for (int i = 0; i < 240 / 2 * 135; i++) usb.printf("%02x", fb[i]);
+    usb.println();
   } else if (!strncmp(c, "key ", 4)) {
     char* q = nullptr;
     int r = (int)strtol(c + 4, &q, 10);
     int col = (int)strtol(q, nullptr, 10);
     k.inject(r, col, true);
     k.inject(r, col, false);
-    Serial.println("ok");
+    usb.println("ok");
   } else if (!strcmp(c, "reboot")) {
-    Serial.println("ok");
+    usb.println("ok");
     delay(50);
     ESP.restart();
   } else if (c[0]) {
-    Serial.println("? stat | link | voice | say <text> | beep | saver on|off | msg <name>|<text> | chan <slot>|<name>|<text> | chans | vol <1-5> | mute | unmute | speak off|who|all | mictest | micplay | shot | key <row> <col> | bl <n>|gpio | fill <rrggbb> | init | reboot");
+    usb.println("? stat | link | voice | say <text> | beep | saver on|off | msg <name>|<text> | chan <slot>|<name>|<text> | chans | vol <1-5> | mute | unmute | speak off|who|all | mictest | micplay | shot | key <row> <col> | bl <n>|gpio | fill <rrggbb> | init | reboot");
   }
 }
 

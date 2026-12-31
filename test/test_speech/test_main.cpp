@@ -64,6 +64,24 @@ void test_never_overflows() {
   speakable(out, 8, "@[");
 }
 
+void test_cut_into_pieces() {
+  TEST_ASSERT_EQUAL(0, speechCut("", 131));
+  TEST_ASSERT_EQUAL(5, speechCut("Hello", 131));
+  const char* two = "This is the first sentence of the two, a bit long. And this one is the second, which goes on for quite a while after it, as they do.";
+  TEST_ASSERT_EQUAL_STRING_LEN(" as they do.", two + speechCut(two, 131), 12);
+  TEST_ASSERT_EQUAL(4, speechCut("1111 2222 3333 4444", 6));
+  TEST_ASSERT_LESS_THAN(20, speechCut("1111 2222 3333 4444 5555 6666", 131));
+  char in[300];   // no spaces, all two-byte letters: never inside one, always forward
+  for (int i = 0; i < 298; i += 2) memcpy(in + i, "\xC3\xA9", 2);
+  in[298] = 0;
+  const char* p = in;
+  for (int n; *p; p += n) {
+    n = speechCut(p, 131);
+    TEST_ASSERT_GREATER_THAN(0, n);
+    TEST_ASSERT_EQUAL(0, n % 2);
+  }
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_plain);
@@ -72,5 +90,6 @@ int main() {
   RUN_TEST(test_callsigns);
   RUN_TEST(test_other_letters);
   RUN_TEST(test_never_overflows);
+  RUN_TEST(test_cut_into_pieces);
   return UNITY_END();
 }
