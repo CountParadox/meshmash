@@ -4,6 +4,7 @@
 // marks where the messages that came in since the last visit begin.
 #include "ui/screens/screens.h"
 #include "ui/widgets.h"
+#include "ui/keynames.h"
 #include "ui/icons.h"
 #include "ui/thread.h"
 #include <stdio.h>
@@ -212,7 +213,8 @@ public:
     int textW = mr.w - 14;
 
     if (n == 0) {
-      const char* msg = "No messages yet. Press Enter to write.";
+      char msg[48];
+      snprintf(msg, sizeof msg, "No messages yet. Press %s to write.", kEnter);
       DrawCtx d{&c, a.fMed(), r.x + 10, mr.y + 30, C_DIM, false};
       wrapText(msg, a.fMed(), r.w - 20, drawLine, &d);
     }

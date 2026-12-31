@@ -24,9 +24,15 @@ public:
     a.replace(home());
     if (a.updater()) {
       const int how = a.updater()->outcome();
-      static char t[48];
-      snprintf(t, sizeof t, how > 0 ? "Updated: this is build %u" : "Update failed: back on build %u", a.updater()->running().number);
-      if (how) a.toast(t, how > 0 ? C_OK : C_ERR);
+      static char t[120];
+      const unsigned n = a.updater()->running().number;
+      if (how > 0) {
+        snprintf(t, sizeof t, "Updated: this is build %u", n);
+        a.toast(t, C_OK);
+      } else if (how) {   // stays until it has been read
+        snprintf(t, sizeof t, "The new build didn't start, so this is build %u again.\n\nYour settings and messages are as they were.", n);
+        openText(a, "Update failed", t);
+      }
     }
 #if MC_UI_REMOTE
     if (a.m().mode() == model::Mode::Remote && !a.m().link().saved) {

@@ -20,6 +20,7 @@
 //   reboot                        restart the UI node on its existing flash
 //   wipe                          erase the UI node's flash and reboot (fresh install)
 //   sd on|off                     insert or remove the SD card (sim-data/.../sd)
+//   lose <n>                      remote mode: the node's next <n> frames never arrive
 //   ble on|off                    remote mode: drop or restore the Bluetooth link
 //   phone on|off                  local mode: a phone app connects to (or leaves) the node
 //   phone dm <node> <text>        the phone sends a DM through the node's own command handler
@@ -115,11 +116,11 @@ SimLed g_led;
 // the scenario's `update` command say what is on offer.
 class SimUpdater : public hal::Updater {
 public:
-  Build running() const override { return {9, 1}; }
+  Build running() const override { return {9}; }
   const char* place() const override { return where; }
   bool setPlace(const char* t) override { return app::updateBase(t, where, sizeof where); }
   void look(bool github) override { gh = github; looks++; }
-  bool previous(Build& b) const override { b = {8, 0}; return hasPrevious; }
+  bool previous(Build& b) const override { b = {8}; return hasPrevious; }
   bool goBack() override { backs++; return true; }
   int outcome() override { int o = how; how = 0; return o; }
   State state() const override { return st; }
@@ -132,7 +133,7 @@ public:
   void again() override { st = State::Checking; }
   void leave() override { leaves++; }
   State st = State::Off;
-  Build offer{10, 2};
+  Build offer{10};
   bool gh = false, hasPrevious = true;
   int looks = 0, backs = 0, leaves = 0, how = 0, pct = 0;
   char where[96] = "";
@@ -301,7 +302,6 @@ public:
       static const char* const kSt[] = {"off", "joining", "checking", "found", "newest", "loading", "done", "failed"};
       if (!strcmp(what, "screen")) { if (_app) _app->push(ui::screens::updateLook()); return true; }
       if (!strcmp(what, "how")) { g_updater.how = v; return true; }
-      if (!strcmp(what, "voice")) { g_updater.offer = {10, (uint8_t)v}; return true; }
       for (int i = 0; i < 8; i++)
         if (!strcmp(what, kSt[i])) { g_updater.st = (hal::Updater::State)i; g_updater.pct = v; return true; }
       snprintf(err, n, "update %s?", what);
@@ -321,6 +321,7 @@ public:
       _pipe.linkUp(!_bleOff);
       return true;
     }
+    if (!strcmp(cmd, "lose")) { _pipe.lose = atoi(arg); return true; }   // remote mode: the node's next <n> frames never arrive
     if (!strcmp(cmd, "blepin")) { _pipe.pin = (uint32_t)atol(arg); return true; }
     if (!strcmp(cmd, "nodewipe") && _remote) {   // remote mode: erase the node (new identity, no contacts)
       memcpy(_keyBeforeWipe, _uiNode->mesh().self_id.pub_key, sizeof _keyBeforeWipe);

@@ -54,12 +54,12 @@ static void pretend(char* c, ui::App& app) {
 static void run(char* c, ui::App& app, St7789Display& d, MatrixKeyboard& k, Esp32Platform& p) {
   if (!strcmp(c, "stat")) {
     static const char* const kNew[] = {"led", "screen", "dark", "screen+led"};
-    usb.printf("stat: up %lu s, sd %s, heap %u (min %u, block %u), asleep %d locked %d, batt %u mV, keys %lu, contacts %d channels %d unread %u, light %s, new message %s, led %u%%, build %u%s\n",
+    usb.printf("stat: up %lu s, sd %s, heap %u (min %u, block %u), asleep %d locked %d, batt %u mV, keys %lu, contacts %d channels %d unread %u, light %s, new message %s, led %u%%, build %u\n",
                   (unsigned long)(millis() / 1000), p.sd() ? "yes" : "no", (unsigned)p.heapFree(), (unsigned)p.heapMin(),
                   (unsigned)p.heapMaxBlock(), app.asleep(), app.locked(), board.getBattMilliVolts(), (unsigned long)k.presses(),
                   app.m().contactCount(), app.m().channelCount(), app.m().unreadTotal(),
                   app.breathing() ? "breathing" : "off", kNew[(int)app.m().prefs().notify & 3], app.m().prefs().ledBrightness * 100 / 255,
-                  app.updater()->running().number, app.updater()->running().voice ? "" : " no voice");
+                  app.updater()->running().number);
   } else if (!strcmp(c, "link")) {
     static const char* const kS[] = {"idle", "scanning", "connecting", "pairing", "ready", "lost"};
     model::Link l = app.m().link();
@@ -89,7 +89,7 @@ static void run(char* c, ui::App& app, St7789Display& d, MatrixKeyboard& k, Esp3
   } else if (!strncmp(c, "update", 6)) {   // update | update github | update lan [address] | update ok | update stop | update back
     hal::Updater& u = *app.updater();
     const char* a = c[6] ? c + 7 : "";
-    hal::Updater::Build b{0, 0};
+    hal::Updater::Build b{0};
     if (!strcmp(a, "github")) u.look(true);
     else if (!strcmp(a, "lan") || (!strncmp(a, "lan ", 4) && u.setPlace(a + 4))) u.look(false);
     else if (!strcmp(a, "ok")) { u.install(); u.again(); }
@@ -98,8 +98,8 @@ static void run(char* c, ui::App& app, St7789Display& d, MatrixKeyboard& k, Esp3
     else if (*a) { usb.println("? update | update github | update lan [address] | update ok | update stop | update back"); return; }
     static const char* const kU[] = {"off", "joining", "checking", "found", "newest", "loading", "done", "failed"};
     const bool prev = u.previous(b);
-    usb.printf("ok: update %s, build %u voice %d, offered %u voice %d size %lu, %d%%, error \"%s\", before %s %u, place %s, running from %s\n", kU[(int)u.state()], u.running().number,
-               u.running().voice, u.offered().number, u.offered().voice, (unsigned long)u.size(), u.percent(), u.error(), prev ? "build" : "none", b.number, u.place(), esp_ota_get_running_partition()->label);
+    usb.printf("ok: update %s, build %u, offered %u size %lu, %d%%, error \"%s\", before %s %u, place %s, running from %s\n", kU[(int)u.state()], u.running().number,
+               u.offered().number, (unsigned long)u.size(), u.percent(), u.error(), prev ? "build" : "none", b.number, u.place(), esp_ota_get_running_partition()->label);
   } else if (!strcmp(c, "light on") || !strcmp(c, "light off")) {
     app.testLight(!strcmp(c, "light on"));
     usb.printf("ok: light %s\n", !strcmp(c, "light on") ? "on for 30 s" : "off, unless messages wait");

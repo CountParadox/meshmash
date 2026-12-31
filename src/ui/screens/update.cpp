@@ -12,11 +12,9 @@ namespace {
 
 using State = hal::Updater::State;
 
-const char* voiceName(uint8_t v) { return v == 0 ? "no voice" : v == 1 ? "eSpeak voice" : "Flite voice"; }
-
 void buildName(const hal::Updater::Build& b, char* out, int n) {
   if (!b.number) snprintf(out, n, "an older build");
-  else snprintf(out, n, "build %u, %s", b.number, voiceName(b.voice));
+  else snprintf(out, n, "build %u", b.number);
 }
 
 enum UItem { U_GITHUB, U_LAN, U_NET, U_BACK, U_N };
@@ -57,7 +55,7 @@ protected:
         it.label = "Go back";
         it.enabled = u.previous(b);
         if (!it.enabled) snprintf(it.value, sizeof it.value, "nothing to go to");
-        else if (b.number) snprintf(it.value, sizeof it.value, "to build %u%s", b.number, b.voice ? "" : ", no voice");
+        else if (b.number) snprintf(it.value, sizeof it.value, "to build %u", b.number);
         else snprintf(it.value, sizeof it.value, "to an older build");
         break;
     }
@@ -144,10 +142,8 @@ public:
         snprintf(head, sizeof head, "Build %u, %u.%u MB", next.number, (unsigned)(u.size() / 1000000), (unsigned)(u.size() / 100000 % 10));
         big = head;
         col = C_ACCENT;
-        snprintf(l1, sizeof l1, "You have build %u, %s.", now.number, voiceName(now.voice));
-        if (now.voice && !next.voice) snprintf(l2, sizeof l2, "It has NO VOICE: only the beep.");
-        else if (now.voice != next.voice && now.voice) snprintf(l2, sizeof l2, "It sounds different: %s.", voiceName(next.voice));
-        else snprintf(l2, sizeof l2, "It has %s%s.", next.voice ? "the " : "", voiceName(next.voice));
+        snprintf(l1, sizeof l1, "You have build %u.", now.number);
+        snprintf(l2, sizeof l2, "Settings and messages stay.");
         break;
       case State::Loading:
         snprintf(head, sizeof head, "Loading build %u: %d%%", next.number, u.percent());
@@ -174,7 +170,7 @@ public:
       c.text(6, by + 16, l1, sm, C_DIM, -1, r.w - 12);
     } else {
       c.text(6, y + med->height + 6, l1, sm, C_TEXT, -1, r.w - 12);
-      c.text(6, y + med->height + 6 + lh, l2, sm, u.state() == State::Found && now.voice && now.voice != next.voice ? C_WARN : C_DIM, -1, r.w - 12);
+      c.text(6, y + med->height + 6 + lh, l2, sm, C_DIM, -1, r.w - 12);
     }
     // What the keys do now.
     int x = 6;
@@ -187,7 +183,7 @@ public:
     };
     if (u.state() == State::Found) key("ok", "install");
     if (u.state() == State::Failed) key("ok", "try again");
-    if (u.state() != State::Done) key("`", u.state() == State::Found ? "leave it" : u.state() == State::Newest ? "back" : "stop");
+    if (u.state() != State::Done) key("esc", u.state() == State::Found ? "leave it" : u.state() == State::Newest ? "back" : "stop");
   }
   void onKey(App& a, const Key& k) override {
     hal::Updater& u = *a.updater();

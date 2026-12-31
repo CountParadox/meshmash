@@ -11,7 +11,7 @@ void tearDown() {}
 
 static const char* SUM = "000102030405060708090a0b0c0d0e0f101112131415161718191A1B1C1D1E1F";
 static const char* offer(char* t, const char* board, const char* file, const char* tag, const char* size, const char* sum) {
-  sprintf(t, "# an update\nboard=%s\r\nbuild=12\nvoice=espeak\nsize=%s\nsha256=%s\nfile=%s\ntag=%s\nnew-key=anything", board, size, sum, file, tag);
+  sprintf(t, "# an update\nboard=%s\r\nbuild=12\nvoice=flite\nsize=%s\nsha256=%s\nfile=%s\ntag=%s\nnew-key=anything", board, size, sum, file, tag);
   return t;
 }
 
@@ -20,7 +20,6 @@ void test_offer() {
   UpdateOffer o;
   TEST_ASSERT_NULL(parseOffer(offer(t, "cardputer-original", "fw_1.2.bin", "test-9", "2900000", SUM), "cardputer-original", 3342336, true, o));
   TEST_ASSERT_EQUAL(12, o.build);
-  TEST_ASSERT_EQUAL(1, o.voice);
   TEST_ASSERT_EQUAL(2900000, o.size);
   TEST_ASSERT_EQUAL_STRING("fw_1.2.bin", o.file);
   TEST_ASSERT_EQUAL_STRING("test-9", o.tag);

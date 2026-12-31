@@ -126,18 +126,66 @@ static void coefficients(int f, float *a) {
   }
 }
 
-/* As loud as espeak-ng is here; the few peaks over 24000 are bent, not cut. */
-static int16_t loudness(float x) {
-  const float top = 24000, over = fabsf(x *= 1.3f) - top;
-  if (over > 0) x = copysignf(top + over / (1 + over / 8000), x);
-  return (int16_t)x;
+#define MAX_PERIOD 200   /* 40 Hz */
+
+/* ---- loudness, for a speaker the size of a coin: no bass, which it can't play
+ * and which would use up the range; more of what makes words clear; quiet parts
+ * brought up. The gain knows the next period's peak, so nothing is ever cut. */
+
+typedef struct { float x1, x2, y1, y2; } biquad_t;
+
+typedef struct {
+  biquad_t bass, clear;
+  float level, gain, edge;   /* gain: of the period held back; edge: where the last one ended */
+  float held[MAX_PERIOD];
+  int n;
+} loud_t;
+
+static float biquad(biquad_t *b, const float *k, float x) {
+  const float y = k[0] * x + k[1] * b->x1 + k[2] * b->x2 - k[3] * b->y1 - k[4] * b->y2;
+  b->x2 = b->x1;
+  b->x1 = x;
+  b->y2 = b->y1;
+  b->y1 = y;
+  return y;
 }
 
-#define MAX_PERIOD 200   /* 40 Hz */
+/* The period held back, on its way from one gain to the next. */
+static bool letGo(loud_t *l, float next, say_pcm_fn out, void *ctx) {
+  int16_t pcm[MAX_PERIOD];
+  const float to = l->gain < next ? l->gain : next;
+  if (!l->n) return true;
+  for (int i = 0; i < l->n; i++) pcm[i] = (int16_t)(l->held[i] * (l->edge + (to - l->edge) * i / l->n));
+  l->edge = to;
+  return out(ctx, pcm, l->n);
+}
+
+static bool louder(loud_t *l, const float *x, int n, say_pcm_fn out, void *ctx) {
+  static const float kBass[5] = {0.846458f, -1.692916f, 0.846458f, -1.669201f, 0.716632f};    /* high-pass, 300 Hz */
+  static const float kClear[5] = {1.529674f, -0.991109f, 0.377499f, -0.268259f, 0.184323f};   /* +6 dB from 1.5 kHz up */
+  float y[MAX_PERIOD], sum = 0, peak = 1, gain;
+  for (int i = 0; i < n; i++) {
+    y[i] = biquad(&l->clear, kClear, biquad(&l->bass, kBass, x[i]));
+    sum += y[i] * y[i];
+    if (fabsf(y[i]) > peak) peak = fabsf(y[i]);
+  }
+  l->level *= 1 - 0.0009f * n;   /* up at once, down in about a tenth of a second */
+  sum = sqrtf(sum / n) + 1;
+  if (sum > l->level) l->level = sum;
+  gain = powf(13000 / l->level, 0.85f);
+  if (gain > 3) gain = 3;
+  if (gain > 31000 / peak) gain = 31000 / peak;
+  if (!l->n) l->edge = gain;
+  if (!letGo(l, gain, out, ctx)) return false;
+  memcpy(l->held, y, n * sizeof *y);
+  l->n = n;
+  l->gain = gain;
+  return true;
+}
 
 static bool speak(say_pcm_fn out, void *ctx) {
   float past[KAL_ORDER] = {0}, a[KAL_ORDER], res[MAX_PERIOD];
-  int16_t pcm[MAX_PERIOD];
+  loud_t loud = {0};
   int unit = -1, dip = 0, start = 0, end = 0, unitEnd = 0, unitSize = 0, unitStart = 0;   /* the half diphone being said */
   const int units = 2 * (s_plan.nSeg - 1);
   float index = 0, stretch = 0, lpos = 0, lf0 = 120;
@@ -152,7 +200,7 @@ static bool speak(say_pcm_fn out, void *ctx) {
       const int at = (int)(KAL_RATE * time);
       while (unit < 0 || at > unitEnd) {
         const seg_t *s;
-        if (++unit >= units) return true;
+        if (++unit >= units) return letGo(&loud, 0, out, ctx);
         s = &s_plan.seg[unit / 2];
         if (!(unit & 1)) {
           dip = s->cluster ? find(s[0].phone, s[1].phone | 128) : -1;
@@ -187,17 +235,16 @@ static bool speak(say_pcm_fn out, void *ctx) {
         float x = res[i];
         for (int c = 0; c < KAL_ORDER; c++) x += a[c] * (i > c ? res[i - 1 - c] : past[c - i]);
         res[i] = x;
-        pcm[i] = loudness(x);
       }
       if (n >= KAL_ORDER)
         for (int c = 0; c < KAL_ORDER; c++) past[c] = res[n - 1 - c];
       index += n * stretch;
-      if (n > 0 && !out(ctx, pcm, n)) return false;
+      if (n > 0 && !louder(&loud, res, n, out, ctx)) return false;
     }
     lf0 = f0;
     lpos = pos;
   }
-  return true;
+  return letGo(&loud, 0, out, ctx);
 }
 
 /* ---- flite_say.h */

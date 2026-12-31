@@ -12,7 +12,6 @@ public:
   virtual ~Updater() {}
   struct Build {
     uint16_t number;     // 0: not known (made before builds had one)
-    uint8_t voice;       // 0: none, 1: espeak-ng, 2: Flite
   };
   virtual Build running() const = 0;
 

@@ -1,8 +1,0 @@
-{
-  "name": "espeak-ng-say",
-  "version": "1.52.0",
-  "description": "espeak-ng (GPL-3.0-or-later) cut down to English speech from flash, for MeshMash on the original Cardputer",
-  "license": "GPL-3.0-or-later",
-  "repository": {"type": "git", "url": "https://github.com/pschatzmann/arduino-espeak-ng"},
-  "build": {"flags": ["-I src", "-I src/ucd/include", "-I src/libespeak-ng", "-w", "-Os"], "libArchive": true}
-}

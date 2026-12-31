@@ -2,7 +2,7 @@
 // BCK 41, WS 43, DOUT 42, and an SPM1423 PDM microphone on CLK 43, DATA 46
 // (as M5Unified drives them). They share GPIO 43, so it is one or the other.
 //
-// Tones, speech (lib/espeak-ng) and name recordings all go through one task,
+// Tones, speech (lib/flite-say) and name recordings all go through one task,
 // so nothing here ever holds up the screen or the Bluetooth link.
 #pragma once
 #include <Arduino.h>
@@ -19,11 +19,7 @@ public:
   void play(const hal::Tone* tones, int n) override;
   void setVolume(uint8_t v) override { _vol = v; }
 
-#ifdef MC_NO_VOICE
-  bool canSpeak() const override { return false; }
-#else
   bool canSpeak() const override { return _ok; }
-#endif
   void say(const char* before, const char* clip, const char* name, const char* after) override;
   bool speaking() const override { return _speaking; }
   void hush() override;

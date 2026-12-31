@@ -146,6 +146,8 @@ private:
 
   bool q(const uint8_t* f, int len, uint32_t cookie = CK_NONE);
   void startSync();
+  uint32_t _syncIdleAt = 0;     // since when nothing is asked of a node that isn't synced
+  uint8_t _syncTries = 0;
   void syncMessages();
   void gotMessage(const cp::Msg& m);
   void putContact(const cp::Contact& c);

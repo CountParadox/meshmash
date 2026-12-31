@@ -102,8 +102,7 @@ public:
     snprintf(n, sizeof n, "%d/%d", ed.length(), maxLen);
     int ny = top + boxH + 4;
     c.text(r.x + r.w - 6 - Canvas::textWidth(n, a.fSmall()), ny, n, a.fSmall(), C_DIM);
-    c.text(r.x + 6, ny, secret ? "hidden as you type" : kCursorHelp, a.fSmall(), C_DIM, -1,
-           r.w - 20 - Canvas::textWidth(n, a.fSmall()));
+    keyText(c, r.x + 6, ny, secret ? "hidden as you type" : kCursorHelp, a.fSmall(), C_DIM);
   }
   void onKey(App& a, const Key& k) override {
     if (k.code == K_ESC) { a.pop(); return; }
@@ -118,7 +117,7 @@ public:
     if (ed.key(k)) a.invalidate();
   }
   const Hint* hints(App&) override {
-    static const Hint h[] = {{"ent", "ok"}, {"esc", "cancel"}, {"fn", "arrows"}, {nullptr, nullptr}};
+    static const Hint h[] = {{"ent", "done"}, {"esc", "cancel"}, {"fn+,/", "cursor"}, {nullptr, nullptr}};
     return h;
   }
 };
@@ -1116,11 +1115,11 @@ void App::drawFooter() {
   int x = 3;
   for (; h && h->key; h++) {
     const char* key = keyName(h->key, vim);
-    int kw = Canvas::textWidth(key, f) + 4;
+    int kw = keyWidth(key, f) + 4;
     int lw = Canvas::textWidth(h->label, f);
     if (x + kw + lw + 2 > right) break;
     _c.pill(x, y + 1, kw, FH - 2, C_DIM);
-    _c.text(x + 2, ty, key, f, C_BG);
+    keyText(_c, x + 2, ty, key, f, C_BG);
     x += kw + 2;
     _c.text(x, ty, h->label, f, C_TEXT);
     x += lw + 7;

@@ -1,6 +1,7 @@
 // Menu > Shortcuts (Ctrl+H anywhere): the keys, and marking everything read.
 #include "ui/screens/screens.h"
 #include "ui/widgets.h"
+#include "ui/keynames.h"
 #include <stdio.h>
 
 namespace ui { namespace screens {
@@ -8,17 +9,17 @@ namespace ui { namespace screens {
 namespace {
 
 struct Row { const char* key; const char* what; };   // no key: a heading
-// As printed on the keys. The Cardputers have arrows on ; . , / and Esc on `.
+// As printed on the keys: the Cardputers have arrows on ; . , / and esc on `.
 const Row kRows[] = {
     {nullptr, "ANYWHERE"},
     {"opt", "menu"},
-    {"; .", "up, down"},
-    {", /", "tabs, change a value"},
+    {"\u2191 \u2193", "move"},
+    {"\u2190 \u2192", "tabs, change a value"},
     {"ok", "open, choose"},
-    {"`", "back; hold for Chats"},
+    {"esc", "back; hold for Chats"},
     {"ctrl r", "mark all as read"},
     {"ctrl m", "mute, unmute"},
-    {"ctrl ; .", "volume up, down"},
+    {"ctrl \u2191 \u2193", "volume up, down"},
     {"ctrl h", "this page"},
 #ifdef MC_REMOTE_ONLY
     {"G0", "lock, unlock"},
@@ -29,8 +30,8 @@ const Row kRows[] = {
     {nullptr, "IN A CHAT"},
     {"a-z", "start writing"},
     {"ok", "send"},
-    {"fn ; .", "move while writing"},
-    {"/", "pick a message"},
+    {"fn \u2190 \u2192", "move while writing"},
+    {"\u2192", "pick a message"},
     {nullptr, "WITH A MESSAGE PICKED"},
     {"ok", "details and route"},
     {"r", "reply to its sender"},
@@ -56,9 +57,9 @@ public:
         c.hline(x + 4, y + f->height / 2, r.x + r.w - 8 - x, C_DIM);
         continue;
       }
-      int w = Canvas::textWidth(k.key, s) + 6;
+      int w = keyWidth(k.key, s) + 6;
       c.pill(r.x + 4, y, w, s->height + 2, C_DIM);
-      c.text(r.x + 7, y + 1, k.key, s, C_BG);
+      keyText(c, r.x + 7, y + 1, k.key, s, C_BG);
       c.text(r.x + 66, y, k.what, f, C_TEXT, -1, r.w - 72);
     }
     drawScrollbar(c, r, N, scroll, _rows);

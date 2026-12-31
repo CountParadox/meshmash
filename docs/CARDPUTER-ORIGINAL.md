@@ -34,6 +34,8 @@ Captured from the simulator; names and networks are example data.
 - Spoken alerts: who a message is from, or the whole message, with callsigns
   spelled out and links and emoji left out. `s` on a picked message reads it
   out. A contact can have a name you record yourself.
+- The voice is shaped for the Cardputer's small speaker: no bass it can't play,
+  more of what makes words clear, quiet parts brought up, and never cut off.
 - Volume in five steps, mute from any screen, and one quiet beep after a sync
   instead of one for every message.
 - Screensaver: a clock that drifts around with the date and unread count, in
@@ -41,7 +43,7 @@ Captured from the simulator; names and networks are example data.
   off, are settings.
 - Notify me, per channel: all, mentions or none. Only messages it lets through
   count as unread, on every badge and in mark all as read.
-- Mark all as read, and a Shortcuts page.
+- Mark all as read, and a Shortcuts page. Keys are named as printed on them.
 - A shorter main menu. What is about the node is in Menu > Node Settings: its
   name, the link to it, radio, auto-add, telemetry, diagnostics and the packet
   log. Settings holds what is about the Cardputer.
@@ -51,6 +53,8 @@ Captured from the simulator; names and networks are example data.
   nothing is unread, with the screen on, on the screensaver or off. It follows
   New message and LED brightness in Settings.
 - The clock is set as soon as the node connects, not after a long contact list.
+- An answer of the node's that goes missing while the two get in step is asked
+  for again. Before, the device stayed connected but empty until the next start.
 
 **Wi-Fi** (`src/app/remote/stream_framer.h`, `boards/common/esp32/lan_link.*`)
 
@@ -60,13 +64,11 @@ Captured from the simulator; names and networks are example data.
 
 **Tweaks for a board without PSRAM**
 
-- Two voices to build with. Flite's sounds more like a person, over 8 kHz like a
-  telephone, and may be passed on. espeak-ng's is crisper and more mechanical.
-  Flite's voice and dictionary are packed to 0.9 MB (`tools/flite-voice`), and
-  its synthesis works a pitch period at a time (`lib/flite-say/README.md`).
-- espeak-ng reads its data from flash, uses smaller buffers and gives
-  all of its memory back after each message. It needs about 45 KB while
-  speaking. Without that much free, you hear only the chime.
+- The voice is Flite's, over 8 kHz, like a person on a telephone. Its voice and
+  dictionary are packed to 0.9 MB (`tools/flite-voice`), and its synthesis works
+  a pitch period at a time (`lib/flite-say/README.md`). It needs up to 48 KB
+  while it works out a sentence and gives it back before speaking. Without 60 KB
+  free, you hear only the chime.
 - The node's contacts take 96 bytes each instead of 148
   (`src/app/remote/contact_table.h`): few routes need the 64 bytes a contact
   has for one.
@@ -79,25 +81,23 @@ Captured from the simulator; names and networks are example data.
 - What it prints over USB is written straight to the port
   (`boards/cardputer/usb_out.*`). The Arduino core's Serial sometimes held an
   answer back or lost part of it.
-- `scanf` is not stubbed out in this build, as it is in the others: the speech
-  engine needs it.
 
 ## Keys
 
-Menu > Shortcuts, or Ctrl+H, lists them on the device.
+Menu > Shortcuts, or ctrl + H, lists them on the device.
 
 | Key | Does |
 |---|---|
 | opt | menu |
-| `;` `.` `,` `/` | up, down, left, right |
-| `` ` `` (Esc) | back; hold for Chats |
+| the red arrows | up, down, left, right; with fn while writing |
+| esc | back; hold for Chats |
 | tab | settings of the selected chat or channel |
-| Ctrl+R | mark all as read |
-| Ctrl+M | mute, unmute |
-| Ctrl + `;` or `.` | volume up, down |
-| Ctrl+H | the list of keys |
+| ctrl + R | mark all as read |
+| ctrl + M | mute, unmute |
+| ctrl + up or down | volume up, down |
+| ctrl + H | the list of keys |
 | G0 | lock, unlock |
-| `/` in a chat | pick a message, then `r` reply, `t` thread, `s` read it out, ok details |
+| right, in a chat | pick a message, then `r` reply, `t` thread, `s` read it out, ok details |
 
 A mention is `@[Node name]`, as the MeshCore apps write it, or a typed `@name`.
 
@@ -107,9 +107,7 @@ Upstream's setup applies (`pixi`, or PlatformIO with the submodule checked out:
 `git clone --recurse-submodules`).
 
 ```
-pio run -e cardputer_flite      # with Flite's voice, as in the releases
-pio run -e cardputer            # with espeak-ng's voice, to use yourself: see Licence
-pio run -e cardputer_novoice    # without a voice
+pio run -e cardputer
 pio run -e simnet_cardputer     # the simulator, built as this board
 python scripts/simnet_tests.py --cardputer
 pio test -e test
@@ -179,9 +177,6 @@ counts as good. If it crashes, hangs or is restarted before that, the bootloader
 goes back to the build before it, and the device says so. To try that, build
 with `-D MC_TEST_CRASH=1 -D CARDPUTER_BUILD=11` and offer it.
 
-A build says which voice it has, so you see it before installing one that sounds
-different or doesn't speak.
-
 ## Test commands
 
 The firmware answers commands on its USB port, for trying things without
@@ -209,15 +204,21 @@ Test build 8: the status LED breathes while messages are unread, and new message
 count as unread by their channel's Notify me, also after a restart. 63 times
 screensaver on and off, and all of 533 commands answered.
 
-Only in the simulator and unit tests so far: recorded names, the text log,
-mentions still counted after a restart, and of test build 9 Flite's voice, the
-updates over Wi-Fi, Node Settings and the SD card page.
+Test build 9: an update from a computer on the network, going back, a build that
+crashes in its first line (the one before it was back in 2 seconds) and a
+download cut off part way (nothing changed). With Flite's voice: the first
+sound after 25 to 47 ms, at least 64 KB of memory free, 63 times screensaver on
+and off, all of 533 commands answered.
+
+Only in the simulator and unit tests so far: recorded names, the text log and
+mentions still counted after a restart; and of test build 10 the louder voice,
+the key names and asking again for an answer that got lost.
 
 ## Limits
 
 - The first 16 channels of the node are shown.
-- With 350 contacts, over Wi-Fi, about 95 KB of memory is free, and at least
-  50 KB was while it spoke (test build 7). Speech is skipped below 60 KB free.
+- With 350 contacts, over Wi-Fi, about 95 KB of memory is free, and 64 KB
+  at its lowest (test build 9). Speech is skipped below 60 KB free.
 - The status LED gets its power through the backlight's switch, so the backlight
   is at full while the LED breathes, and the colours are drawn darker to make up
   for it. That uses more battery for as long as messages wait. With the screen
@@ -228,13 +229,9 @@ updates over Wi-Fi, Node Settings and the SD card page.
 
 ## Licence
 
-The added code is MIT, like MeshMash, except the two speech engines:
+The added code is MIT, like MeshMash, except the speech engine: `lib/flite-say`
+is Flite, by Carnegie Mellon University, under its own permissive licence
+(`lib/flite-say/COPYING`). It is free to use and pass on, with its notice kept.
 
-- `lib/flite-say`, Flite by Carnegie Mellon University, under its own permissive
-  licence (`lib/flite-say/COPYING`): free to use and pass on, with its notice
-  kept. Published images are `env:cardputer_flite`.
-- `lib/espeak-ng`, which is GPL-3.0-or-later. Firmware from `env:cardputer`
-  contains it, so that firmware as a whole is under the GPL. It also links
-  Espressif's Wi-Fi and Bluetooth libraries, which come only as binaries, and
-  the GPL may not allow passing on the two combined. Build that version for
-  yourself.
+Test builds up to 9 had espeak-ng (GPL-3.0-or-later) in the version with a
+voice, which is why the images published before then had none.

@@ -413,8 +413,18 @@ void RemoteAdapter::loop() {
     _synced = false;
     _rev++;
   }
+  if (!_wasReady) _syncTries = 0;
   _wasReady = ready;
   _client.loop(ms);
+  // Each step of the sync is asked for by the answer to the one before. If one
+  // never came, nothing is under way any more: start again. A node on the
+  // network that has stopped answering altogether gets a new connection.
+  if (!ready || _synced || !_client.idle()) _syncIdleAt = ms;
+  else if (ms - _syncIdleAt > 1000) {
+    _syncIdleAt = ms;
+    if (++_syncTries % 3 == 0 && _peerSaved && _peer.addrType == PEER_LAN) reconnect();
+    else startSync();
+  }
 
   if (_rs.active) restoreStep();
   retryPending(ms);

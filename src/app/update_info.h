@@ -13,11 +13,12 @@ namespace app {
 // description), so that an image for another board, or a page saying "not
 // found", is turned down before anything is written.
 struct BuildInfo {
+  static constexpr uint8_t FLITE = 2;
   static constexpr uint32_t OFFSET = 288;   // image header 24, segment header 8, esp_app_desc_t 256
   char magic[8];       // "MCBUILD1"
   char board[20];
   uint16_t build;
-  uint8_t voice;       // 0: none, 1: espeak-ng, 2: Flite
+  uint8_t voice;       // FLITE. Test build 9 also came with espeak-ng (1), and could come with none (0)
   uint8_t spare[33];
 };
 static_assert(sizeof(BuildInfo) == 64, "read from images already out there");
@@ -31,12 +32,12 @@ inline bool readBuildInfo(const uint8_t* head, size_t n, BuildInfo& out) {
 }
 
 // "key=value" lines:
-//   board=cardputer-original   build=9   voice=no|espeak|flite   size=1800000
+//   board=cardputer-original   build=9   size=3100000
 //   sha256=<64 hex digits>     file=<name>   tag=<release, GitHub only>
+// and voice=flite, which test build 9 wants to see: without it, it would turn the image down.
 struct UpdateOffer {
   char board[20], tag[48], file[64];
   uint16_t build;
-  uint8_t voice;       // as BuildInfo's
   uint32_t size;
   uint8_t sha256[32];
 };
@@ -68,7 +69,6 @@ inline const char* parseOffer(const char* text, const char* board, uint32_t maxS
         else if (!strcmp(line, "tag") && strlen(v) < sizeof o.tag) strcpy(o.tag, v);
         else if (!strcmp(line, "file") && strlen(v) < sizeof o.file) strcpy(o.file, v);
         else if (!strcmp(line, "build")) o.build = (uint16_t)strtoul(v, nullptr, 10);
-        else if (!strcmp(line, "voice")) o.voice = !strcmp(v, "espeak") ? 1 : !strcmp(v, "flite") ? 2 : 0;
         else if (!strcmp(line, "size")) o.size = (uint32_t)strtoul(v, nullptr, 10);
         else if (!strcmp(line, "sha256") && strlen(v) == 64) {
           sum = true;

@@ -5,7 +5,7 @@ For each entry in scripts/assets.lock (and the vendored Spleen fonts) this
 requires: a licence in ALLOWED below, the attribution named in NOTICE, and the
 licence text in the repository, byte for byte what upstream publishes where the
 lock pins it. It also refuses GNU Unifont and other GPL-licensed glyph sources
-anywhere in the tracked tree. MeshMash stays MIT, apart from the speech engine in lib/espeak-ng; fonts and icons keep their
+anywhere in the tracked tree. MeshMash stays MIT; fonts and icons keep their
 own licences (see NOTICE).
 
 An asset with no row in ASSETS fails the check, so adding one is a decision
@@ -32,8 +32,6 @@ ASSETS = {
 # Vendored in the tree, not fetched.
 VENDORED = [("fonts/spleen-*.bdf", "BSD-2-Clause", "Spleen", "fonts/LICENSE.spleen"),
             ("lib/flite-say/src/*.c", "MIT-CMU", "Flite", "lib/flite-say/COPYING")]
-# Copyleft code, kept to itself: only env:cardputer compiles it (see NOTICE).
-COPYLEFT = [("lib/espeak-ng/src", "GPL-3.0-or-later", "espeak-ng", "lib/espeak-ng/COPYING", "env:cardputer")]
 FORBIDDEN = re.compile(r"unifont", re.I)
 
 
@@ -77,15 +75,6 @@ def main():
                 bad.append(f"{pattern}: NOTICE does not credit {who}")
             if not os.path.exists(os.path.join(ROOT, text)):
                 bad.append(f"{pattern}: licence text {text} is missing")
-
-    for path, lic, who, text, env in COPYLEFT:
-        if os.path.exists(os.path.join(ROOT, path)):
-            if who not in notice or lic not in notice:
-                bad.append(f"{path}: NOTICE does not credit {who} ({lic})")
-            if not os.path.exists(os.path.join(ROOT, text)):
-                bad.append(f"{path}: licence text {text} is missing")
-            if env not in notice:
-                bad.append(f"{path}: NOTICE does not say that {env} contains it")
 
     tracked = subprocess.check_output(["git", "-C", ROOT, "ls-files"], text=True).splitlines()
     for f in tracked:

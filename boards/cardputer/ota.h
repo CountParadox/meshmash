@@ -29,7 +29,7 @@ public:
 
   State state() const override { return _state; }
   bool fromGithub() const override { return _github; }
-  Build offered() const override { return {_offer.build, _offer.voice}; }
+  Build offered() const override { return {_offer.build}; }
   uint32_t size() const override { return _offer.size; }
   int percent() const override { return _percent; }
   const char* error() const override { return _err; }
@@ -51,6 +51,7 @@ private:
   bool _looking = false, _github = false, _trial = false;
   char _place[96] = "";
   int _outcome = 0;
+  bool _half = false;      // the other half of the flash holds part of an update
   volatile State _state = State::Off;
   volatile bool _go = false;
   volatile int _percent = 0;

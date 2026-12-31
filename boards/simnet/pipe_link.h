@@ -30,7 +30,8 @@ public:
     // Pace what the node sends, as stock's BLE notify loop does.
     if (!_toApp.empty() && millis() >= _lastOut + 60) {
       _lastOut = millis();
-      _arrived.push_back(_toApp.front());
+      if (lose) lose--;
+      else _arrived.push_back(_toApp.front());
       _toApp.pop_front();
     }
     if (_toNode.empty()) return 0;
@@ -118,6 +119,7 @@ public:
   }
   char peerName[32] = "Base";
   uint32_t pin = 123456;
+  int lose = 0;            // the node's next frames never arrive
   uint32_t dropped = 0;    // node frames lost to a full queue
 
 private:

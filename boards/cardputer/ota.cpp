@@ -18,16 +18,8 @@ static const char* const kGithubFile = "https://github.com/CountParadox/meshmash
 static const char* const kLanOffer = "cardputer.txt";
 static const char* const kBoard = "cardputer-original";
 
-#if defined(MC_NO_VOICE)
-#define HAS_VOICE 0
-#elif defined(MC_FLITE)
-#define HAS_VOICE 2
-#else
-#define HAS_VOICE 1
-#endif
-
 extern "C" const __attribute__((section(".rodata_custom_desc"), used)) app::BuildInfo mc_build_info = {
-    {'M', 'C', 'B', 'U', 'I', 'L', 'D', '1'}, "cardputer-original", CARDPUTER_BUILD, HAS_VOICE, {}};
+    {'M', 'C', 'B', 'U', 'I', 'L', 'D', '1'}, "cardputer-original", CARDPUTER_BUILD, app::BuildInfo::FLITE, {}};
 
 // Arduino would call a new image good before setup() has even run.
 extern "C" bool verifyRollbackLater() { return true; }
@@ -43,6 +35,17 @@ static void remember(const char* key, const char* text) {
   else nvs_erase_key(h, key);
   nvs_commit(h);
   nvs_close(h);
+}
+
+// Whether `label` holds only part of an update: a download into it broke off.
+static bool halfWritten(const char* label) {
+  nvs_handle_t h;
+  char v[17] = "";
+  size_t n = sizeof v;
+  if (nvs_open("meshmash", NVS_READONLY, &h) != ESP_OK) return false;
+  const bool yes = nvs_get_str(h, "updhalf", v, &n) == ESP_OK && !strcmp(v, label);
+  nvs_close(h);
+  return yes;
 }
 
 void Ota::begin() {
@@ -67,6 +70,8 @@ void Ota::begin() {
   if (nvs_get_str(h, "updslot", slot, &n) == ESP_OK) _outcome = strcmp(slot, me->label) ? -1 : 1;
   nvs_close(h);
   if (_outcome < 0) remember("updslot", nullptr);
+  const esp_partition_t* other = esp_ota_get_next_update_partition(nullptr);
+  _half = other && halfWritten(other->label);
 }
 
 void Ota::started() {
@@ -85,7 +90,7 @@ void Ota::loop() {
   }
 }
 
-hal::Updater::Build Ota::running() const { return {mc_build_info.build, mc_build_info.voice}; }
+hal::Updater::Build Ota::running() const { return {mc_build_info.build}; }
 
 bool Ota::setPlace(const char* typed) {
   char p[sizeof _place];
@@ -103,14 +108,14 @@ void Ota::look(bool github) {
 bool Ota::previous(Build& out) const {
   const esp_partition_t* p = esp_ota_get_next_update_partition(nullptr);
   esp_ota_img_states_t st;
-  if (!p || (esp_ota_get_state_partition(p, &st) == ESP_OK && (st == ESP_OTA_IMG_INVALID || st == ESP_OTA_IMG_ABORTED))) return false;
+  if (!p || _half || (esp_ota_get_state_partition(p, &st) == ESP_OK && (st == ESP_OTA_IMG_INVALID || st == ESP_OTA_IMG_ABORTED))) return false;
   esp_app_desc_t d;
   if (esp_ota_get_partition_description(p, &d) != ESP_OK) return false;
   uint8_t head[app::BuildInfo::OFFSET + sizeof(app::BuildInfo)];
   app::BuildInfo b;
   bool known = esp_partition_read(p, 0, head, sizeof head) == ESP_OK && app::readBuildInfo(head, sizeof head, b);
   if (known && strcmp(b.board, kBoard)) return false;
-  out = known ? Build{b.build, b.voice} : Build{0, 0};
+  out = known ? Build{b.build} : Build{0};
   return true;
 }
 
@@ -245,8 +250,12 @@ bool Ota::load() {
     if (!got) {   // the first piece says what it is: nothing is written before that
       app::BuildInfo b;
       if (!app::readBuildInfo(buf, n, b) || strcmp(b.board, kBoard)) why = "That isn't for this device";
-      else if (b.build != _offer.build || b.voice != _offer.voice) why = "It isn't the file it said";
-      else if (esp_ota_begin(p, OTA_WITH_SEQUENTIAL_WRITES, &ota) != ESP_OK) { ota = 0; why = "The flash refused it"; }
+      else if (b.build != _offer.build) why = "It isn't the file it said";
+      else {
+        remember("updhalf", p->label);
+        _half = true;
+        if (esp_ota_begin(p, OTA_WITH_SEQUENTIAL_WRITES, &ota) != ESP_OK) { ota = 0; why = "The flash refused it"; }
+      }
       if (why) break;
     }
     mbedtls_sha256_update_ret(&sha, buf, n);
@@ -265,6 +274,8 @@ bool Ota::load() {
     return fail(why);
   }
   if (esp_ota_end(ota) != ESP_OK) return fail("The download was damaged");
+  remember("updhalf", nullptr);
+  _half = false;
   remember("updslot", p->label);
   if (esp_ota_set_boot_partition(p) != ESP_OK) {
     remember("updslot", nullptr);

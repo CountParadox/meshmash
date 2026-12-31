@@ -1,0 +1,31 @@
+# Remote node: an answer goes missing while the two are getting in step. It is
+# asked for again, and what was waiting arrives, without a new connection.
+# remote-only
+node Bob 7.5
+as Bob advert
+wait 3000
+key menu
+key down 4
+key enter
+wait 2000
+hold esc 900
+ble off
+wait 500
+as Bob dm Cardputer are you there?
+wait 3000
+lose 1
+ble on
+wait 4000
+expect linked 1
+expect unread 0
+wait 12000
+expect unread 1
+# Three in a row, and one in the middle of it
+ble off
+wait 500
+as Bob dm Cardputer still there?
+wait 3000
+lose 5
+ble on
+wait 45000
+expect unread 2

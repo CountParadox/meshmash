@@ -60,10 +60,8 @@ shot run-failed
 key enter
 wait 200
 expect updating 2
-update voice 1
 update found
 wait 300
-shot run-voice
 key esc
 wait 200
 expect leaves 1

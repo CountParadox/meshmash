@@ -1,0 +1,44 @@
+# Keys are named as printed on them: the footers, the prompt and the list.
+# remote-only
+# voice
+node Ivy 7
+as Ivy advert
+wait 3000
+shot names-empty
+as Ivy chan 0 one
+wait 3000
+shot names-home
+key enter
+wait 200
+shot names-chat
+key right
+wait 100
+shot names-pick
+key esc
+key h
+wait 100
+shot names-write
+hold esc 900
+key a
+wait 100
+shot names-find
+key esc
+key menu
+key down 1
+key enter
+key enter
+wait 100
+shot names-prompt
+hold esc 900
+key ctrl+h
+wait 100
+shot names-list-1
+key right
+wait 100
+shot names-list-2
+key right
+wait 100
+shot names-list-3
+key right
+wait 100
+shot names-list-4

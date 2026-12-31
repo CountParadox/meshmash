@@ -23,7 +23,8 @@ def describe(path, tag=None):
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,63}", name) or ".." in name:
         sys.exit("Rename the file first: letters, digits, dots, dashes and underscores only.")
     lines = ["board=" + info[8:28].split(b"\0")[0].decode(), "build=%d" % int.from_bytes(info[28:30], "little"),
-             "voice=" + ("no", "espeak", "flite")[info[30]], "size=%d" % len(data),
+             "voice=" + ("no", "espeak", "flite")[info[30]],   # test build 9 checks it
+             "size=%d" % len(data),
              "sha256=" + hashlib.sha256(data).hexdigest(), "file=" + name]
     if tag:
         lines.append("tag=" + tag)
