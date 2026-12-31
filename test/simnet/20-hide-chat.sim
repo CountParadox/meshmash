@@ -58,14 +58,14 @@ as Kim chan 0 quiet post
 wait 3000
 expect threads 1
 expect sounds 4
-expect chanunread 0 1
+expect chanunread 0 0
 key right 3
 shot hide-channels-tab
 # Still off after a restart.
 reboot
 wait 3000
 expect threads 1
-expect chanunread 0 1
+expect chanunread 0 0
 # Only Bob's unread DM counts in the header.
 expect unread 1
 hold esc 900

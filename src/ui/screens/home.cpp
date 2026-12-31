@@ -236,12 +236,11 @@ private:
     char ts[12];
     fmtAgo(ts, sizeof ts, a.m().now(), t.lastTs);
     int rx = Canvas::W - 6 - Canvas::textWidth(ts, sm);
-    // A muted channel's count waits quietly: dimmed.
-    bool alerting = t.unread && !t.muted;
+    const bool alerting = t.unread;
     c.text(rx, y + 1 + (f->height - sm->height) / 2, ts, sm, alerting ? C_BADGE : C_DIM);
     int tx = Canvas::W - 4;
     if (t.unread)
-      tx = drawBadge(a, Canvas::W - 5, line2 + (f->height - sm->height - 2) / 2, t.unread, alerting ? C_BADGE : C_DIM) - 2;
+      tx = drawBadge(a, Canvas::W - 5, line2 + (f->height - sm->height - 2) / 2, t.unread, C_BADGE) - 2;
     int ix = rx - 10;
     if (t.notify != model::Notify::All) {
       c.bitmap(ix, iy, t.notify == model::Notify::None ? icon::mute : icon::at, 8, 8, C_DIM);
@@ -304,9 +303,8 @@ private:
     const int iy = y + (rowH - 8) / 2;
     c.bitmap(4, iy, ch.hashtag ? icon::hash : icon::lock, 8, 8, C_CHAN);
     int x = Canvas::W - 6;
-    // Unread, also for muted channels (dimmed) and ones kept off Chats.
     uint16_t unread = a.m().unreadIn({model::ThreadKind::Channel, ch.idx});
-    if (unread) x = drawBadge(a, x, y + (rowH - a.fSmall()->height - 2) / 2, unread, ch.muted ? C_DIM : C_BADGE) - 3;
+    if (unread) x = drawBadge(a, x, y + (rowH - a.fSmall()->height - 2) / 2, unread, C_BADGE) - 3;
     if (ch.notify != model::Notify::All) {
       x -= 10;
       c.bitmap(x, iy, ch.notify == model::Notify::None ? icon::mute : icon::at, 8, 8, C_DIM);

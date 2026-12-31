@@ -244,6 +244,7 @@ void RemoteAdapter::openHistory() {
 #endif
   _hasOpen = false;
   loadCache();
+  countMentions();
 }
 
 void RemoteAdapter::loadPeer() {

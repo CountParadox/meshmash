@@ -58,6 +58,7 @@ void MeshAdapter::begin(MyMesh& mesh, DataStore& store, mesh::RTCClock& rtc, fs:
 #endif
   loadPasswords();
   syncPrefsFromMesh();
+  countMentions();
   _fresh = freshInstall;
   // Favourites used to be kept here: move them to MeshCore's contact flag.
   if (_ui.nFavourites) {

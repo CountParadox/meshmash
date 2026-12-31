@@ -89,6 +89,7 @@ public:
   void markRead(const ThreadKey& k);
   bool markAllRead();                        // false: nothing was unread
   uint16_t unreadTotal() const;
+  void eachUnread(void (*fn)(void* ctx, const ThreadKey& k, const char* text), void* ctx) const;   // reads the whole ring
   void forget(const ThreadKey& k);                // drop a thread (contact/channel removed)
   // Conversations kept off the chats list (history and membership stay).
   bool hidden(const ThreadKey& k) const;

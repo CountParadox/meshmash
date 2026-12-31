@@ -188,7 +188,7 @@ A command being typed (`2g`) shows at the right of the footer.
   - Path, hops, last heard, SNR/RSSI and position.
   - Actions: favourite, reset path, trace route, ping, show in Chats, remove.
 - **Repeater / room admin:** login, status, neighbours, telemetry, clock sync, advert, CLI command.
-- **Channels:** join a `#hashtag` channel, join or create a private one, mute, show the key, leave. Muted channels don't alert; their unread count shows, dimmed, on the Channels tab.
+- **Channels:** join a `#hashtag` channel, join or create a private one, mute, show the key, leave. Muted channels don't alert, and their messages don't count as unread.
 - **Show in Chats:** a DM or channel can be taken off the Chats list without leaving it or losing its history. A new message brings a DM or unmuted channel back; a muted channel stays off until shown again.
 - **Radio:**
   - Community presets, including USA and USA - Southern California.

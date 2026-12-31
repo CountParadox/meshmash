@@ -39,9 +39,9 @@ Captured from the simulator; names and networks are example data.
 - Screensaver: a clock that drifts around with the date and unread count, in
   place of a dark screen. How soon it starts, and whether the screen then goes
   off, are settings.
-- Notify me, per channel: all, mentions or none.
-- Mark all as read, and a Shortcuts page. Its question counts messages in quiet
-  channels apart from the ones in the unread count.
+- Notify me, per channel: all, mentions or none. Only messages it lets through
+  count as unread, on every badge and in mark all as read.
+- Mark all as read, and a Shortcuts page.
 - The clock is set as soon as the node connects, not after a long contact list.
 
 **Wi-Fi** (`src/app/remote/stream_framer.h`, `boards/common/esp32/lan_link.*`)
@@ -146,8 +146,8 @@ The first test builds froze when the screensaver started; since test build 5 it
 has gone on and off dozens of times without that.
 
 Only in the simulator and unit tests so far: recorded names, the text log, and
-what is new in test build 6: the pause between beep and voice, the count in
-mark all as read, the smaller memory use and the USB output.
+what is new in test builds 6 and 7: the pause between beep and voice, what counts
+as unread, the smaller memory use and the USB output.
 
 ## Limits
 

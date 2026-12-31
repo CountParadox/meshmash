@@ -257,7 +257,9 @@ protected:
   }
 
   Platform& _plat;
-  uint8_t _mentions[16] = {};      // unread messages naming us, per slot (since the restart)
+  uint16_t counted(const ThreadInfo& t) const;
+  void countMentions();
+  uint8_t _mentions[16] = {};      // unread messages naming us, per slot
   fs::FS* _fs = nullptr;
   uint32_t _rev = 1;
   mutable MessageStore _msgs;

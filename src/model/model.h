@@ -43,7 +43,7 @@ struct Channel {
   uint8_t idx;
   char name[NAME_LEN];
   bool hashtag;                   // "#name" (key derived from name) vs private PSK
-  bool muted;                     // its unread messages wait quietly (see Thread::muted)
+  bool muted;                     // nothing in it counts as unread (see Thread::muted)
   Notify notify;
 };
 
@@ -63,7 +63,7 @@ struct Thread {
   uint32_t lastTs;
   uint16_t unread;
   bool favourite;
-  bool muted;                     // unread quietly: notify None, or Mentions with none unread
+  bool muted;                     // nothing counts as unread: notify None, or Mentions with none unread
   Notify notify;
 };
 
@@ -366,7 +366,8 @@ public:
   // brings a DM or unmuted channel back; a muted channel stays off.
   virtual bool threadHidden(ThreadId t) const = 0;
   virtual void setThreadHidden(ThreadId t, bool on) = 0;
-  // Unread messages in one conversation (muted and hidden ones included).
+  // Unread messages in one conversation, as unreadTotal() counts them: of a
+  // channel, only the ones its `notify` lets through.
   virtual uint16_t unreadIn(ThreadId t) const = 0;
   // message() shows a window of a conversation: slide it to older or newer
   // messages; each returns how many came in (0 = no more that way).

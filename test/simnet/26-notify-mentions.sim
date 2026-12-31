@@ -19,13 +19,13 @@ as Kim chan 0 just talking
 wait 4000
 expect sounds 1
 expect unread 0
-expect chanunread 0 2
+expect chanunread 0 0
 shot notify-quiet
 as Kim chan 0 @[Cardputer] are you there?
 wait 4000
 expect sounds 2
 expect unread 1
-expect chanunread 0 3
+expect chanunread 0 1
 shot notify-named
 as Kim chan 0 and more talk
 wait 4000
@@ -35,6 +35,11 @@ key ctrl+r
 wait 100
 shot notify-markall
 key n
+# The one that names us still counts after a restart, the plain ones don't.
+reboot
+wait 3000
+expect unread 1
+expect chanunread 0 1
 # Read: nothing waits, and the next plain one is quiet again.
 key right 3
 key enter

@@ -347,7 +347,7 @@ void MockModel::setThreadHidden(ThreadId t, bool on) {
 
 uint16_t MockModel::unreadIn(ThreadId t) const {
   for (auto& s : _threads)
-    if (s.used && s.id == t) return s.unread;
+    if (s.used && s.id == t) return t.kind == ThreadKind::Channel && chanMuted(t.idx) ? 0 : s.unread;
   return 0;
 }
 
@@ -369,7 +369,7 @@ bool MockModel::thread(int i, Thread& out) const {
   const ThreadState& s = _threads[order[i]];
   memset(&out, 0, sizeof out);
   out.id = s.id;
-  out.unread = s.unread;
+  out.unread = unreadIn(s.id);
   out.lastTs = last[i];
   if (s.id.kind == ThreadKind::Channel) {
     for (int c = 0; c < _nChannels; c++)

@@ -469,6 +469,18 @@ uint16_t MessageStore::unreadTotal() const {
   return n > 0xFFFF ? 0xFFFF : (uint16_t)n;
 }
 
+void MessageStore::eachUnread(void (*fn)(void* ctx, const ThreadKey& k, const char* text), void* ctx) const {
+  if (!_fs || !unreadTotal()) return;
+  File f = _fs->open(_file, "r");
+  if (!f) return;
+  Rec r;
+  while (f.read((uint8_t*)&r, sizeof r) == sizeof r) {
+    const ThreadInfo* t = r.seq && !(r.flags & 1) ? find(r.key) : nullptr;
+    if (t && r.seq > t->readSeq) fn(ctx, r.key, r.text);
+  }
+  f.close();
+}
+
 uint32_t MessageStore::append(const ThreadKey& k, const model::Message& m, uint32_t ack) {
   Rec r;
   memset(&r, 0, sizeof r);

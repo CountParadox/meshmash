@@ -320,7 +320,7 @@ bool AdapterBase::thread(int i, model::Thread& out) const {
     if (i-- != 0) continue;
     memset(&out, 0, sizeof out);
     out.lastTs = t->lastTs;
-    out.unread = t->unread;
+    out.unread = counted(*t);
     snprintf(out.preview, sizeof out.preview, "%s%s", t->lastOut ? "You: " : "", t->preview);
     if (t->key.kind == 1) {
       out.id = {model::ThreadKind::Channel, t->key.id[0]};
@@ -431,7 +431,7 @@ void AdapterBase::setThreadHidden(model::ThreadId t, bool on) {
 uint16_t AdapterBase::unreadIn(model::ThreadId t) const {
   ThreadKey k;
   const ThreadInfo* ti = threadKeyFor(t, k) ? _msgs.find(k) : nullptr;
-  return ti ? ti->unread : 0;
+  return ti ? counted(*ti) : 0;
 }
 
 bool AdapterBase::lastMessage(model::ThreadId t, char* out, int n) const {
@@ -457,17 +457,32 @@ void AdapterBase::markAllRead() {
 
 uint16_t AdapterBase::unreadTotal() const {
   uint32_t n = 0;
-  for (int i = 0; i < _msgs.threadCount(); i++) {
-    const ThreadInfo* t = _msgs.thread(i);
-    // Muted channels keep a count of their own (Channels tab), but don't
-    // alert; neither do conversations kept off the chats list.
-    if ((t->key.kind == 1 && uiMuted(t->key.id[0])) || _msgs.hidden(t->key)) continue;
-    // Of a channel that alerts for mentions, only those.
-    if (t->key.kind == 1 && uiNotify(t->key.id[0]) == model::Notify::Mentions)
-      n += _mentions[t->key.id[0]] < t->unread ? _mentions[t->key.id[0]] : t->unread;
-    else n += t->unread;
-  }
+  for (int i = 0; i < _msgs.threadCount(); i++) n += counted(*_msgs.thread(i));
   return n > 0xFFFF ? 0xFFFF : (uint16_t)n;
+}
+
+// The messages of a conversation that count as unread, everywhere a count or
+// badge is shown: all of a contact's, and of a channel's what its Notify me
+// lets through. The rest are kept, and never called unread.
+uint16_t AdapterBase::counted(const ThreadInfo& t) const {
+  if (_msgs.hidden(t.key)) return 0;
+  if (t.key.kind != 1) return t.unread;
+  const int slot = t.key.id[0];
+  switch (uiNotify(slot)) {
+    case model::Notify::None: return 0;
+    case model::Notify::Mentions: return slot >= 16 ? 0 : _mentions[slot] < t.unread ? _mentions[slot] : t.unread;
+    default: return t.unread;
+  }
+}
+
+// Which of the unread messages name us, after a history has been opened.
+void AdapterBase::countMentions() {
+  memset(_mentions, 0, sizeof _mentions);
+  _msgs.eachUnread([](void* a, const ThreadKey& k, const char* text) {
+    AdapterBase& self = *(AdapterBase*)a;
+    if (k.kind == 1 && k.id[0] < 16 && self._mentions[k.id[0]] < 255 && mentions(text, self._prefs.nodeName))
+      self._mentions[k.id[0]]++;
+  }, this);
 }
 
 void AdapterBase::storeDirect(const uint8_t* key, const model::Message& m) {
@@ -481,6 +496,8 @@ void AdapterBase::storeDirect(const uint8_t* key, const model::Message& m) {
 
 void AdapterBase::storeChannel(uint8_t slot, const model::Message& m) {
   ThreadKey k = ThreadKey::channel(slot);
+  const ThreadInfo* had = _msgs.find(k);
+  if (slot < 16 && !(had && had->unread)) _mentions[slot] = 0;   // read since, by a reply for one
   if (slot < 16 && _mentions[slot] < 255 && mentions(m.text, _prefs.nodeName)) _mentions[slot]++;
   // An unmuted channel kept off the chats list comes back with a new post; a
   // muted one stays off, counting its posts unread quietly.
